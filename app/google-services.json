@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "567881138402",
+    "project_id": "mihonlift",
+    "storage_bucket": "mihonlift.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:567881138402:android:9050ba6dfd1db47f7a5ebb",
+        "android_client_info": {
+          "package_name": "com.owlynights.mihonlift"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAACWy1akPyXhfPTjuCDoQj4hNlGral_rw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

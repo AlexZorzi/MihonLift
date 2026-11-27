@@ -52,6 +52,8 @@ data class AppSettings(
     val onboardingDone: Boolean = false,
     /** 0 = follow system, 1 = light, 2 = dark */
     val themeMode: Int = 0,
+    /** Anonymous usage statistics and crash reports. On by default; asked on first run. */
+    val analyticsEnabled: Boolean = true,
 ) {
     val engineConfig: EngineConfig
         get() = EngineConfig(model, scale, noise, precision, tileSize, tileSleepMs, backend)
@@ -117,6 +119,7 @@ class SettingsRepository(private val context: Context) {
         val excludedManga = stringSetPreferencesKey("excluded_manga")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val themeMode = intPreferencesKey("theme_mode")
+        val analytics = booleanPreferencesKey("analytics_enabled")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -147,6 +150,7 @@ class SettingsRepository(private val context: Context) {
             excludedManga = p[Keys.excludedManga] ?: emptySet(),
             onboardingDone = p[Keys.onboardingDone] ?: false,
             themeMode = p[Keys.themeMode] ?: 0,
+            analyticsEnabled = p[Keys.analytics] ?: d.analyticsEnabled,
         )
     }
 
@@ -178,6 +182,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRequireDeviceIdle(v: Boolean) = edit { it[Keys.requireDeviceIdle] = v }
     suspend fun setAutoUpscale(v: Boolean) = edit { it[Keys.autoUpscale] = v }
     suspend fun setThemeMode(v: Int) = edit { it[Keys.themeMode] = v }
+    suspend fun setAnalyticsEnabled(v: Boolean) = edit { it[Keys.analytics] = v }
 
     suspend fun setSourceExcluded(source: String, excluded: Boolean) = edit {
         val cur = it[Keys.excludedSources] ?: emptySet()

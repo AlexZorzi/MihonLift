@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.ui.settings
 
+import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -289,6 +290,14 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 icon = Icons.Outlined.Folder,
                 onClick = { picker.launch(null) },
             )
+
+            PreferenceHeader("Privacy")
+            SwitchPreference(
+                title = "Share anonymous statistics",
+                subtitle = "Usage statistics and crash reports. Never your manga, titles, file names or pages.",
+                checked = s.analyticsEnabled,
+                icon = Icons.Outlined.Insights,
+            ) { scope.launch { repo.setAnalyticsEnabled(it) } }
 
             PreferenceHeader("Appearance")
             ListPreference(

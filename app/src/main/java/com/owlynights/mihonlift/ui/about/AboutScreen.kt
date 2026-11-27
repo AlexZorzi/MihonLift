@@ -1,5 +1,10 @@
 package com.owlynights.mihonlift.ui.about
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material3.Icon
+import com.owlynights.mihonlift.Links
+import com.owlynights.mihonlift.ui.onboarding.DonationButtons
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -46,12 +51,28 @@ fun AboutScreen(onBack: () -> Unit) {
                     supportingContent = { Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})") },
                 )
                 Text(
-                    "Upscales Mihon downloads on device and writes them back in place. Not affiliated with the Mihon project.",
+                    "Upscales Mihon downloads on device and writes them back in place. " +
+                        "Unofficial: not made by, affiliated with, or endorsed by Mihon or its developers.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
-                HorizontalDivider(Modifier.padding(top = 16.dp))
+                ListItem(
+                    headlineContent = { Text("Source code") },
+                    supportingContent = { Text(Links.SOURCE_CODE.removePrefix("https://")) },
+                    leadingContent = { Icon(Icons.Outlined.Code, null) },
+                    modifier = Modifier.padding(top = 8.dp).clickable { uri.openUri(Links.SOURCE_CODE) },
+                )
+                HorizontalDivider()
+                PreferenceHeader("Support MihonLift")
+                Text(
+                    "Free and without ads. If it makes your manga look better, a small donation helps keep it going.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                DonationButtons(onOpen = { uri.openUri(it) }, modifier = Modifier.padding(16.dp))
+                HorizontalDivider()
                 PreferenceHeader("Open source licenses")
             }
             items(credits) { c ->

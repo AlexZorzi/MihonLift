@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 // Prebuilt ncnn (Tencent/ncnn 20260113, android-vulkan), copied from the upscale fork.
@@ -137,6 +139,10 @@ dependencies {
     runtimeOnly(libs.qnn.runtime)
     runtimeOnly(libs.litert)
     runtimeOnly(libs.litert.npu.mediatek)
+    // Analytics + crash reports; collection is gated by the user's choice (see analytics/Analytics.kt).
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

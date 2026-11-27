@@ -5,6 +5,37 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.CollectionsBookmark
+import androidx.compose.material.icons.outlined.Groups
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Insights
+import androidx.compose.material.icons.outlined.LocalCafe
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
+import com.owlynights.mihonlift.Links
+import com.owlynights.mihonlift.R
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -79,8 +110,252 @@ suspend fun checkPickedFolder(container: AppContainer, uri: Uri): FolderCheck = 
 fun rememberFolderPicker(onPicked: (Uri) -> Unit) =
     rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) onPicked(uri) }
 
+private const val PAGE_COUNT = 6
+
+/**
+ * First-run flow: welcome + "unofficial" notice, how it works, open source, analytics choice,
+ * support, then [SetupPage] (folder, backups, notifications) which finishes onboarding.
+ */
 @Composable
 fun OnboardingScreen(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val pager = rememberPagerState { PAGE_COUNT }
+    fun go(page: Int) = scope.launch { pager.animateScrollToPage(page.coerceIn(0, PAGE_COUNT - 1)) }
+
+    BackHandler(enabled = pager.currentPage > 0) { go(pager.currentPage - 1) }
+
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+        HorizontalPager(state = pager, modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top) { page ->
+            when (page) {
+                0 -> WelcomePage()
+                1 -> HowItWorksPage()
+                2 -> OpenSourcePage()
+                3 -> AnalyticsPage(container)
+                4 -> SupportPage()
+                else -> SetupPage(container)
+            }
+        }
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.weight(1f)) {
+                if (pager.currentPage > 0) TextButton(onClick = { go(pager.currentPage - 1) }) { Text("Back") }
+            }
+            PageDots(count = PAGE_COUNT, current = pager.currentPage)
+            Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                if (pager.currentPage < PAGE_COUNT - 1) {
+                    Button(onClick = { go(pager.currentPage + 1) }) {
+                        Text(if (pager.currentPage == PAGE_COUNT - 2) "Continue" else "Next")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WelcomePage() {
+    PageColumn {
+        Box(
+            Modifier.size(96.dp).clip(CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.matchParentSize())
+            Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.matchParentSize())
+        }
+        Spacer(Modifier.height(20.dp))
+        Text("Welcome to MihonLift", style = MaterialTheme.typography.displaySmall)
+        Text(
+            "Sharper pages for the manga you download in Mihon, made right on your phone.",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Spacer(Modifier.height(24.dp))
+        StepCard(
+            icon = Icons.Outlined.Info,
+            title = "Unofficial app",
+            body = "MihonLift is an independent project. It is not made by, affiliated with, or endorsed by " +
+                "Mihon or its developers. Please report MihonLift problems to MihonLift, not to the Mihon team.",
+        ) {}
+    }
+}
+
+@Composable
+private fun HowItWorksPage() {
+    PageColumn {
+        PageHeader(Icons.Outlined.AutoAwesome, "How it works", "Mihon keeps working exactly as before. MihonLift only improves the downloaded pages.")
+        HowStep(1, Icons.Outlined.Folder, "You give MihonLift access to Mihon's storage folder.")
+        HowStep(2, Icons.Outlined.CollectionsBookmark, "It finds the chapters Mihon has downloaded.")
+        HowStep(3, Icons.Outlined.AutoAwesome, "An upscaling model sharpens every page on your phone's GPU or NPU. Nothing is uploaded.")
+        HowStep(4, Icons.Outlined.Restore, "Pages are written back in place, so Mihon simply shows the sharper version. Originals are kept, so you can undo it.")
+        HowStep(5, Icons.Outlined.BatteryChargingFull, "It runs in the background, by default only while charging.")
+    }
+}
+
+@Composable
+private fun OpenSourcePage() {
+    val uri = LocalUriHandler.current
+    PageColumn {
+        PageHeader(Icons.Outlined.Code, "Open source", "MihonLift is open source: anyone can read, check and improve its code.")
+        StepCard(icon = Icons.Outlined.Code, title = "Source code", body = Links.SOURCE_CODE.removePrefix("https://")) {
+            OutlinedButton(onClick = { uri.openUri(Links.SOURCE_CODE) }, modifier = Modifier.padding(top = 4.dp)) {
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
+                Text("View on GitHub", Modifier.padding(start = 8.dp))
+            }
+        }
+        StepCard(
+            icon = Icons.Outlined.Groups,
+            title = "Built on open source",
+            body = "The upscaling engine comes from mihon_img_upscale, running on ncnn, with the Real-CUGAN, " +
+                "Real-ESRGAN, waifu2x and SPAN models. Full credits and licenses are in More › About.",
+        ) {}
+    }
+}
+
+@Composable
+private fun AnalyticsPage(container: AppContainer) {
+    val scope = rememberCoroutineScope()
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
+    val enabled = settings?.analyticsEnabled ?: true
+    PageColumn {
+        PageHeader(
+            Icons.Outlined.Insights,
+            "Help improve MihonLift",
+            "Anonymous usage statistics and crash reports show which phones and settings work well, so problems get fixed faster.",
+        )
+        StatusLine(Icons.Outlined.Lock, "Never sent: your manga, titles, file names or pages.", MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.height(12.dp))
+        ChoiceCard(
+            selected = enabled,
+            title = "Share anonymous statistics",
+            body = "Recommended. You can change this any time in Settings › Privacy.",
+        ) { scope.launch { container.settings.setAnalyticsEnabled(true) } }
+        ChoiceCard(
+            selected = !enabled,
+            title = "Don't share",
+            body = "Nothing is collected.",
+        ) { scope.launch { container.settings.setAnalyticsEnabled(false) } }
+    }
+}
+
+@Composable
+private fun SupportPage() {
+    val uri = LocalUriHandler.current
+    PageColumn(horizontalAlignment = Alignment.CenterHorizontally) {
+        Spacer(Modifier.height(24.dp))
+        Icon(Icons.Filled.Favorite, null, tint = HeartRed, modifier = Modifier.size(88.dp))
+        Spacer(Modifier.height(16.dp))
+        Text("Support MihonLift", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(
+            "MihonLift is free and has no ads. If it makes your manga look better, a small donation helps keep it going. Thank you!",
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 8.dp),
+        )
+        Spacer(Modifier.height(28.dp))
+        DonationButtons(onOpen = { uri.openUri(it) })
+        Text(
+            "Completely optional. The links are also in More › About.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+    }
+}
+
+/** Ko-fi + PayPal buttons, shared with the About screen. */
+@Composable
+fun DonationButtons(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(onClick = { onOpen(Links.KOFI) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Icon(Icons.Outlined.LocalCafe, null, Modifier.size(20.dp))
+            Text("Buy me a coffee on Ko-fi", Modifier.padding(start = 8.dp))
+        }
+        FilledTonalButton(onClick = { onOpen(Links.PAYPAL) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Icon(Icons.Filled.Favorite, null, Modifier.size(20.dp), tint = HeartRed)
+            Text("Donate with PayPal", Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+val HeartRed = Color(0xFFE5245E)
+
+@Composable
+private fun PageColumn(
+    horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
+        horizontalAlignment = horizontalAlignment,
+        content = content,
+    )
+}
+
+@Composable
+private fun PageHeader(icon: ImageVector, title: String, body: String) {
+    Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
+    Spacer(Modifier.height(16.dp))
+    Text(title, style = MaterialTheme.typography.headlineMedium)
+    Text(
+        body,
+        style = MaterialTheme.typography.bodyLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
+    )
+}
+
+@Composable
+private fun HowStep(number: Int, icon: ImageVector, text: String) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, contentDescription = "Step $number", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+        }
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
+    }
+}
+
+@Composable
+private fun ChoiceCard(selected: Boolean, title: String, body: String, onSelect: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
+        colors = CardDefaults.cardColors(containerColor = if (selected) cs.secondaryContainer else cs.surfaceContainerHigh),
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected = selected, onClick = null)
+            Column(Modifier.padding(start = 12.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            }
+        }
+    }
+}
+
+@Composable
+private fun PageDots(count: Int, current: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(count) { i ->
+            val active = i == current
+            Box(
+                Modifier.size(width = if (active) 18.dp else 8.dp, height = 8.dp).clip(CircleShape)
+                    .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+            )
+        }
+    }
+}
+
+/** Last step of the first-run flow: folder, backups, notifications. */
+@Composable
+private fun SetupPage(container: AppContainer) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -94,25 +369,8 @@ fun OnboardingScreen(container: AppContainer) {
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsGranted = it }
     val picker = rememberFolderPicker { uri -> scope.launch { check = checkPickedFolder(container, uri) } }
 
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .navigationBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-    ) {
-        Icon(Icons.Outlined.AutoAwesome, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(48.dp))
-        Spacer(Modifier.height(16.dp))
-        Text("Welcome!", style = MaterialTheme.typography.displaySmall)
-        Text(
-            "MihonLift upscales the chapters you downloaded in Mihon, on your device, and writes them back in place. " +
-                "Mihon itself is not changed: it simply shows the sharper pages.",
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 8.dp),
-        )
-        Spacer(Modifier.height(24.dp))
+    PageColumn {
+        PageHeader(Icons.Outlined.Tune, "Set up", "Three quick things and you're ready.")
 
         StepCard(
             icon = Icons.Outlined.Folder,

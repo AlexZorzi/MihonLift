@@ -25,6 +25,10 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.MihonLift">
 
+        <!-- Firebase stays off until the user's analytics choice is applied (Analytics.setEnabled). -->
+        <meta-data android:name="firebase_analytics_collection_enabled" android:value="false" />
+        <meta-data android:name="firebase_crashlytics_collection_enabled" android:value="false" />
+
         <!-- Qualcomm NPU: FastRPC to the Hexagon DSP. -->
         <uses-native-library android:name="libcdsprpc.so" android:required="false" />
         <!-- MediaTek NPU: LiteRT NeuroPilot loads the adapter exposed by the device firmware. -->
