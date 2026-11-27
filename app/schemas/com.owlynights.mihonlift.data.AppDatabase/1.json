@@ -1,0 +1,251 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 1,
+    "identityHash": "128057442d1aeeef68023b1aab735f24",
+    "entities": [
+      {
+        "tableName": "chapters",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`relPath` TEXT NOT NULL, `source` TEXT NOT NULL, `manga` TEXT NOT NULL, `name` TEXT NOT NULL, `type` TEXT NOT NULL, `documentId` TEXT NOT NULL, `pageCount` INTEGER NOT NULL, `sizeBytes` INTEGER NOT NULL, `lastModified` INTEGER NOT NULL, `fingerprint` TEXT NOT NULL, `status` TEXT NOT NULL, `configHash` TEXT, `configSummary` TEXT, `doneFingerprint` TEXT, `pagesDone` INTEGER NOT NULL, `pagesSkipped` INTEGER NOT NULL, `lastError` TEXT, `queuedAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `upscaledAt` INTEGER NOT NULL, `bytesBefore` INTEGER NOT NULL, `bytesAfter` INTEGER NOT NULL, `hasBackup` INTEGER NOT NULL, `seenAt` INTEGER NOT NULL, PRIMARY KEY(`relPath`))",
+        "fields": [
+          {
+            "fieldPath": "relPath",
+            "columnName": "relPath",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "manga",
+            "columnName": "manga",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "type",
+            "columnName": "type",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "documentId",
+            "columnName": "documentId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pageCount",
+            "columnName": "pageCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sizeBytes",
+            "columnName": "sizeBytes",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastModified",
+            "columnName": "lastModified",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fingerprint",
+            "columnName": "fingerprint",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "configHash",
+            "columnName": "configHash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "configSummary",
+            "columnName": "configSummary",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "doneFingerprint",
+            "columnName": "doneFingerprint",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "pagesDone",
+            "columnName": "pagesDone",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pagesSkipped",
+            "columnName": "pagesSkipped",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastError",
+            "columnName": "lastError",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "queuedAt",
+            "columnName": "queuedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAt",
+            "columnName": "updatedAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "upscaledAt",
+            "columnName": "upscaledAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bytesBefore",
+            "columnName": "bytesBefore",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "bytesAfter",
+            "columnName": "bytesAfter",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hasBackup",
+            "columnName": "hasBackup",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seenAt",
+            "columnName": "seenAt",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "relPath"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_chapters_status",
+            "unique": false,
+            "columnNames": [
+              "status"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chapters_status` ON `${TABLE_NAME}` (`status`)"
+          },
+          {
+            "name": "index_chapters_source_manga",
+            "unique": false,
+            "columnNames": [
+              "source",
+              "manga"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chapters_source_manga` ON `${TABLE_NAME}` (`source`, `manga`)"
+          }
+        ]
+      },
+      {
+        "tableName": "pages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`chapterPath` TEXT NOT NULL, `origName` TEXT NOT NULL, `liveName` TEXT NOT NULL, `state` TEXT NOT NULL, `origSize` INTEGER NOT NULL, `writtenSize` INTEGER NOT NULL, `origLocation` TEXT NOT NULL, `configHash` TEXT, `note` TEXT, PRIMARY KEY(`chapterPath`, `origName`))",
+        "fields": [
+          {
+            "fieldPath": "chapterPath",
+            "columnName": "chapterPath",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "origName",
+            "columnName": "origName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "liveName",
+            "columnName": "liveName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "origSize",
+            "columnName": "origSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "writtenSize",
+            "columnName": "writtenSize",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "origLocation",
+            "columnName": "origLocation",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "configHash",
+            "columnName": "configHash",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "note",
+            "columnName": "note",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "chapterPath",
+            "origName"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '128057442d1aeeef68023b1aab735f24')"
+    ]
+  }
+}

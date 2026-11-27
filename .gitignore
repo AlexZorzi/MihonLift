@@ -1,0 +1,21 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+/.kotlin
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Reference clone (read-only), not part of the build
+/mihon_img_upscale
+
+# Qualcomm AI Runtime SDK (proprietary): keep the download and the extracted subset out of git
+/v2.*.zip
+/third_party/qairt-*
+
+# Local notes
+/plan.txt

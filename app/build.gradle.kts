@@ -1,0 +1,157 @@
+plugins {
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+}
+
+// Prebuilt ncnn (Tencent/ncnn 20260113, android-vulkan), copied from the upscale fork.
+val ncnnSdkDir: String = rootProject.file("third_party/ncnn-20260113-android-vulkan")
+    .absolutePath.replace('\\', '/')
+
+// Qualcomm AI Runtime (QAIRT) subset: QNN headers + libQnnHtp.so (CMake check) + libQnnModelDlc.so.
+// Copied from the SDK zip; proprietary, not in git. Without it the app builds Vulkan + MediaTek only.
+// Its version must match libs.versions.qnnRuntime (the HTP runtime AAR from Maven).
+val qnnSdk = rootProject.file("third_party/qairt-2.52.0.261104")
+val qnnSdkDir: String? = qnnSdk.takeIf { it.resolve("include/QNN/QnnInterface.h").isFile }
+    ?.absolutePath?.replace('\\', '/')
+val qnnJniLibsDir = layout.buildDirectory.dir("generated/qnnJniLibs")
+val stageQnnDlcRuntime = qnnSdkDir?.let { sdk ->
+    tasks.register<Sync>("stageQnnDlcRuntime") {
+        // DLC composition library; libQnnHtp / HtpPrepare / System / Stub / Skel come from the AAR.
+        from(file("$sdk/lib/aarch64-android/libQnnModelDlc.so"))
+        into(qnnJniLibsDir.map { it.dir("arm64-v8a") })
+    }
+}
+
+android {
+    namespace = "com.owlynights.mihonlift"
+    compileSdk {
+        version = release(37)
+    }
+    ndkVersion = "28.2.13676358"
+
+    defaultConfig {
+        applicationId = "com.owlynights.mihonlift"
+        minSdk = 29
+        targetSdk = 37
+        versionCode = 1
+        versionName = "0.1.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        ndk {
+            // arm64 for real phones, x86_64 for the emulator.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DNCNN_SDK_DIR=$ncnnSdkDir", "-DANDROID_STL=c++_static")
+                // Enables MIHON_ENABLE_QNN=1 for arm64 (see CMakeLists.txt).
+                if (qnnSdkDir != null) arguments += "-DQNN_SDK_DIR=$qnnSdkDir"
+            }
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            if (stageQnnDlcRuntime != null) jniLibs.directories.add(qnnJniLibsDir.get().asFile.path)
+        }
+    }
+
+    packaging {
+        jniLibs {
+            // QNN loads the Hexagon skel libraries from nativeLibraryDir via ADSP_LIBRARY_PATH,
+            // so native libraries must be extracted on install.
+            useLegacyPackaging = true
+            excludes += listOf(
+                "**/libQnnDsp.so",
+                "**/libQnnDspV66Skel.so",
+                "**/libQnnDspV66Stub.so",
+                "**/libQnnGpu.so",
+                "**/libQnnHtpV68Skel.so",
+                "**/libQnnHtpV68Stub.so",
+            )
+            // Hexagon DSP binaries can't be stripped by the Android toolchain.
+            keepDebugSymbols += listOf("**/libQnnHtpV*Skel.so")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    buildTypes {
+        release {
+            optimization {
+                enable = false
+            }
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    buildFeatures {
+        compose = true
+        buildConfig = true
+    }
+    androidResources {
+        // ncnn models are read by path after extraction; keep them uncompressed in the APK.
+        noCompress += listOf("bin", "param", "dlc", "tflite")
+    }
+}
+
+stageQnnDlcRuntime?.let { stage ->
+    tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
+        .configureEach { dependsOn(stage) }
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.ui)
+    implementation(libs.androidx.compose.ui.graphics)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.navigation.compose)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.androidx.work.runtime.ktx)
+    implementation(libs.androidx.datastore.preferences)
+    implementation(libs.kotlinx.coroutines.android)
+    // NPU runtimes (arm64). Qualcomm HTP via QNN, MediaTek via LiteRT + NeuroPilot dispatch.
+    // Native libraries only (dlopen from C++); runtimeOnly keeps their Kotlin APIs off the compile classpath.
+    runtimeOnly(libs.qnn.runtime)
+    runtimeOnly(libs.litert)
+    runtimeOnly(libs.litert.npu.mediatek)
+    testImplementation(libs.junit)
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.junit)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+kotlin {
+    compilerOptions {
+        freeCompilerArgs.addAll(
+            "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api",
+            "-opt-in=androidx.compose.foundation.ExperimentalFoundationApi",
+            "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi",
+        )
+    }
+}

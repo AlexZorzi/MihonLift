@@ -1,0 +1,413 @@
+package com.owlynights.mihonlift.ui.manga
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Compare
+import androidx.compose.material.icons.outlined.FlipToBack
+import androidx.compose.material.icons.outlined.ImageNotSupported
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PlaylistRemove
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.SelectAll
+import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SyncDisabled
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.owlynights.mihonlift.AppContainer
+import com.owlynights.mihonlift.data.AppSettings
+import com.owlynights.mihonlift.data.ChapterEntity
+import com.owlynights.mihonlift.data.ChapterType
+import com.owlynights.mihonlift.storage.ImageFiles
+import com.owlynights.mihonlift.ui.BackButton
+import com.owlynights.mihonlift.ui.components.ChapterStatusIcon
+import com.owlynights.mihonlift.ui.components.DisplayStatus
+import com.owlynights.mihonlift.ui.components.displayStatus
+import com.owlynights.mihonlift.ui.components.formatBytes
+import com.owlynights.mihonlift.ui.components.label
+import com.owlynights.mihonlift.ui.library.rememberCover
+import kotlinx.coroutines.launch
+
+/** Mihon names chapter dirs "<scanlator>_<chapter name>" and replaces ':' with '_'. */
+fun splitChapterName(dirName: String): Pair<String, String?> {
+    val i = dirName.indexOf('_')
+    if (i > 0) {
+        val prefix = dirName.substring(0, i)
+        val looksLikeChapter = Regex("^(ch|chapter|chap|vol|volume|ep|episode|#|\\d)", RegexOption.IGNORE_CASE).containsMatchIn(prefix)
+        if (!looksLikeChapter) return prettify(dirName.substring(i + 1)) to prefix
+    }
+    return prettify(dirName) to null
+}
+
+private fun prettify(s: String) = s.replace(Regex("_ "), ": ").replace(Regex("_[0-9a-f]{6}$"), "")
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: () -> Unit, onCompare: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    val chaptersRaw by container.db.chapters().observeManga(source, manga).collectAsStateWithLifecycle(initialValue = emptyList())
+    val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val progress by container.progress.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+    var selection by remember { mutableStateOf(setOf<String>()) }
+    var menu by remember { mutableStateOf(false) }
+    var confirmRestore by remember { mutableStateOf<List<ChapterEntity>?>(null) }
+    val hash = settings.configHash
+    val mangaKey = "$source/$manga"
+    val excluded = settings.isExcluded(source, mangaKey)
+
+    val chapters = remember(chaptersRaw) { chaptersRaw.sortedWith { a, b -> ImageFiles.compareNatural(b.name, a.name) } }
+    val todo = chapters.filter { it.displayStatus(hash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED, DisplayStatus.OUTDATED, DisplayStatus.RESTORED) }
+    val selected = chapters.filter { it.relPath in selection }
+    val selecting = selection.isNotEmpty()
+    BackHandler(selecting) { selection = emptySet() }
+
+    fun enqueue(list: List<ChapterEntity>, force: Boolean = false) = scope.launch {
+        val n = container.enqueue(list, force)
+        snackbar.showSnackbar(if (n > 0) "$n chapter(s) added to the queue" else "Already up to date")
+    }
+
+    val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbar) },
+        topBar = {
+            if (selecting) {
+                TopAppBar(
+                    title = { Text("${selection.size}") },
+                    navigationIcon = { IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Outlined.Close, "Cancel") } },
+                    actions = {
+                        IconButton(onClick = { selection = chapters.map { it.relPath }.toSet() }) { Icon(Icons.Outlined.SelectAll, "Select all") }
+                        IconButton(onClick = { selection = chapters.map { it.relPath }.toSet() - selection }) { Icon(Icons.Outlined.FlipToBack, "Invert selection") }
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                )
+            } else {
+                TopAppBar(
+                    title = { Text(manga, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = { BackButton(onBack) },
+                    scrollBehavior = scrollBehavior,
+                    actions = {
+                        Box {
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                DropdownMenuItem(text = { Text("Upscale all chapters again") }, onClick = {
+                                    menu = false
+                                    enqueue(chapters, force = true)
+                                })
+                                DropdownMenuItem(text = { Text("Restore all originals") }, onClick = {
+                                    menu = false
+                                    confirmRestore = chapters.filter { it.hasBackup || it.displayStatus(hash) in setOf(DisplayStatus.DONE, DisplayStatus.OUTDATED) }
+                                })
+                            }
+                        }
+                    },
+                )
+            }
+        },
+        bottomBar = {
+            if (selecting) {
+                BottomAppBar {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        SelectionAction(Icons.Outlined.AutoAwesome, "Upscale") {
+                            enqueue(selected, force = true)
+                            selection = emptySet()
+                        }
+                        SelectionAction(Icons.Outlined.PlaylistRemove, "Dequeue") {
+                            scope.launch { container.dequeue(selected) }
+                            selection = emptySet()
+                        }
+                        SelectionAction(Icons.Outlined.Restore, "Restore") {
+                            confirmRestore = selected
+                            selection = emptySet()
+                        }
+                    }
+                }
+            }
+        },
+        floatingActionButton = {
+            if (!selecting && todo.isNotEmpty()) {
+                ExtendedFloatingActionButton(
+                    text = { Text("Upscale") },
+                    icon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                    onClick = { enqueue(todo) },
+                )
+            }
+        },
+    ) { padding ->
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 88.dp)) {
+            item(key = "header") {
+                MangaHeader(container, source, manga, chapters, settings)
+            }
+            item(key = "actions") {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                    HeaderAction(
+                        icon = if (excluded) Icons.Outlined.SyncDisabled else Icons.Outlined.Sync,
+                        label = if (excluded) "Auto off" else "Auto on",
+                        active = !excluded,
+                    ) { scope.launch { container.settings.setMangaExcluded(mangaKey, !excluded) } }
+                    HeaderAction(Icons.Outlined.AutoAwesome, "Upscale", active = todo.isNotEmpty()) { enqueue(todo) }
+                    HeaderAction(Icons.Outlined.Restore, "Restore", active = chapters.any { it.hasBackup }) {
+                        confirmRestore = chapters.filter { it.hasBackup }
+                    }
+                }
+            }
+            item(key = "count") {
+                Text(
+                    "${chapters.size} chapters",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            items(chapters, key = { it.relPath }) { ch ->
+                val st = ch.displayStatus(hash)
+                val runningProgress = if (progress.chapterPath == ch.relPath && progress.pageTotal > 0) {
+                    progress.page.toFloat() / progress.pageTotal
+                } else {
+                    null
+                }
+                ChapterRow(
+                    chapter = ch,
+                    status = st,
+                    progress = runningProgress,
+                    progressText = if (runningProgress != null) "Page ${progress.page + 1}/${progress.pageTotal}" else null,
+                    selected = ch.relPath in selection,
+                    onClick = {
+                        if (selecting) selection = selection.toggle(ch.relPath) else onCompare(ch.relPath)
+                    },
+                    onLongClick = { selection = selection.toggle(ch.relPath) },
+                    onUpscale = { enqueue(listOf(ch), force = st == DisplayStatus.DONE || st == DisplayStatus.SKIPPED) },
+                    onDequeue = { scope.launch { container.dequeue(listOf(ch)) } },
+                    onRestore = { confirmRestore = listOf(ch) },
+                    onCompare = { onCompare(ch.relPath) },
+                )
+            }
+        }
+    }
+
+    confirmRestore?.let { list ->
+        AlertDialog(
+            onDismissRequest = { confirmRestore = null },
+            title = { Text("Restore originals?") },
+            text = { Text("The original pages of ${list.size} chapter(s) are copied back and their backups removed. Mihon will show the originals again.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = null
+                    scope.launch {
+                        val r = container.restore(list)
+                        snackbar.showSnackbar(
+                            if (r.failed == 0) "${r.chapters} chapter(s) restored" else "${r.chapters} restored, ${r.failed} failed: ${r.firstError}",
+                        )
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text("Cancel") } },
+        )
+    }
+}
+
+private fun Set<String>.toggle(v: String) = if (v in this) this - v else this + v
+
+@Composable
+private fun MangaHeader(container: AppContainer, source: String, manga: String, chapters: List<ChapterEntity>, settings: AppSettings) {
+    val cover = rememberCover(container, "$source/$manga", chapters)
+    val cs = MaterialTheme.colorScheme
+    val done = chapters.count { it.displayStatus(settings.configHash) == DisplayStatus.DONE }
+    val before = chapters.sumOf { it.bytesBefore }
+    val after = chapters.sumOf { it.bytesAfter }
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
+        Box(
+            Modifier
+                .width(100.dp)
+                .aspectRatio(2f / 3f)
+                .clip(RoundedCornerShape(8.dp))
+                .background(cs.surfaceVariant),
+        ) {
+            if (cover != null) {
+                Image(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            } else {
+                Icon(Icons.Outlined.ImageNotSupported, null, modifier = Modifier.align(Alignment.Center), tint = cs.onSurfaceVariant.copy(alpha = 0.4f))
+            }
+        }
+        Column(Modifier.padding(start = 16.dp).weight(1f)) {
+            Text(manga, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(4.dp))
+            Text(source, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            Spacer(Modifier.height(4.dp))
+            Text("$done of ${chapters.size} upscaled", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            if (after > 0) {
+                Text("${formatBytes(before)} → ${formatBytes(after)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+            }
+            Text(settings.configSummary, style = MaterialTheme.typography.bodySmall, color = cs.primary, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun HeaderAction(icon: ImageVector, label: String, active: Boolean, onClick: () -> Unit) {
+    val color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    TextButton(onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null, tint = color)
+            Text(label, style = MaterialTheme.typography.labelMedium, color = color, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+}
+
+@Composable
+private fun SelectionAction(icon: ImageVector, label: String, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(icon, null)
+            Text(label, style = MaterialTheme.typography.labelSmall)
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChapterRow(
+    chapter: ChapterEntity,
+    status: DisplayStatus,
+    progress: Float?,
+    progressText: String?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    onUpscale: () -> Unit,
+    onDequeue: () -> Unit,
+    onRestore: () -> Unit,
+    onCompare: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val (title, scanlator) = remember(chapter.name) { splitChapterName(chapter.name) }
+    var menu by remember { mutableStateOf(false) }
+    val faded = status == DisplayStatus.GONE
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .background(if (selected) cs.secondaryContainer.copy(alpha = 0.6f) else androidx.compose.ui.graphics.Color.Transparent)
+            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (faded) cs.onSurface.copy(alpha = 0.38f) else cs.onSurface,
+            )
+            val parts = buildList {
+                add(progressText ?: status.label())
+                val pages = if (chapter.pageCount > 0) chapter.pageCount else chapter.pagesDone + chapter.pagesSkipped
+                if (pages > 0) add("$pages pages")
+                add(if (chapter.type == ChapterType.CBZ) "CBZ" else "Folder")
+                scanlator?.let { add(it) }
+            }
+            Text(
+                parts.joinToString(" • "),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (chapter.bytesAfter > 0 && (status == DisplayStatus.DONE || status == DisplayStatus.OUTDATED)) {
+                Text(
+                    "${chapter.pagesDone} upscaled" + (if (chapter.pagesSkipped > 0) ", ${chapter.pagesSkipped} skipped" else "") +
+                        " • ${formatBytes(chapter.bytesBefore)} → ${formatBytes(chapter.bytesAfter)}" + (chapter.configSummary?.let { " • $it" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            chapter.lastError?.takeIf { status == DisplayStatus.FAILED || status == DisplayStatus.GONE || status == DisplayStatus.DONE }?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = if (status == DisplayStatus.FAILED) cs.error else cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Box {
+            IconButton(onClick = { menu = true }) { ChapterStatusIcon(status, progress) }
+            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                when (status) {
+                    DisplayStatus.QUEUED -> DropdownMenuItem(text = { Text("Remove from queue") }, leadingIcon = { Icon(Icons.Outlined.PlaylistRemove, null) }, onClick = {
+                        menu = false
+                        onDequeue()
+                    })
+                    DisplayStatus.RUNNING, DisplayStatus.GONE -> Unit
+                    else -> DropdownMenuItem(
+                        text = { Text(if (status == DisplayStatus.DONE || status == DisplayStatus.SKIPPED) "Upscale again" else "Upscale") },
+                        leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
+                        onClick = {
+                            menu = false
+                            onUpscale()
+                        },
+                    )
+                }
+                DropdownMenuItem(text = { Text("Compare pages") }, leadingIcon = { Icon(Icons.Outlined.Compare, null) }, onClick = {
+                    menu = false
+                    onCompare()
+                })
+                if (status != DisplayStatus.RUNNING && (chapter.hasBackup || status == DisplayStatus.DONE || status == DisplayStatus.OUTDATED)) {
+                    DropdownMenuItem(text = { Text("Restore originals") }, leadingIcon = { Icon(Icons.Outlined.Restore, null) }, onClick = {
+                        menu = false
+                        onRestore()
+                    })
+                }
+            }
+        }
+    }
+}

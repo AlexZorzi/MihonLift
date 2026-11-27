@@ -1,0 +1,195 @@
+package com.owlynights.mihonlift.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.owlynights.mihonlift.engine.EngineConfig
+import com.owlynights.mihonlift.engine.ProcessingBackend
+import com.owlynights.mihonlift.engine.UpscaleModel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import java.security.MessageDigest
+
+private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+data class AppSettings(
+    val treeUri: String? = null,
+    val model: UpscaleModel = UpscaleModel.REAL_CUGAN_SE,
+    val scale: Int = 2,
+    val noise: Int = UpscaleModel.REAL_CUGAN_SE.defaultNoise,
+    /** 0: FP16, 1: FP32, 3: BF16 */
+    val precision: Int = 0,
+    /** GPU or NPU. Not part of [configHash]: every backend runs the same model. */
+    val backend: ProcessingBackend = ProcessingBackend.AUTO,
+    val tileSize: Int = 128,
+    val tileSleepMs: Int = 0,
+    /** Skip pages whose source width is already >= this. 0 = never skip. */
+    val skipIfWidthAtLeast: Int = 1600,
+    /** Pre-scale the input down to this width before upscaling. 0 = off. */
+    val processingMaxWidth: Int = 0,
+    /** Downscale the result to at most this width. 0 = off. */
+    val outputMaxWidth: Int = 2400,
+    /** Downscale the result to at most this many megapixels. */
+    val outputMaxMegapixels: Int = 40,
+    val quality: Int = 90,
+    val convertPngToWebp: Boolean = false,
+    val backups: Boolean = true,
+    /** Delete backups older than N days. 0 = keep forever. */
+    val backupRetentionDays: Int = 0,
+    val requireCharging: Boolean = true,
+    val requireBatteryNotLow: Boolean = true,
+    val requireDeviceIdle: Boolean = false,
+    val autoUpscaleNewDownloads: Boolean = false,
+    val excludedSources: Set<String> = emptySet(),
+    val excludedManga: Set<String> = emptySet(),
+    val onboardingDone: Boolean = false,
+    /** 0 = follow system, 1 = light, 2 = dark */
+    val themeMode: Int = 0,
+) {
+    val engineConfig: EngineConfig
+        get() = EngineConfig(model, scale, noise, precision, tileSize, tileSleepMs, backend)
+
+    /**
+     * Hash of everything that affects the written output. Stored per chapter; a different value
+     * marks the chapter "outdated". Performance knobs (tile size / sleep) are deliberately excluded.
+     */
+    val configHash: String
+        get() {
+            val cfg = engineConfig
+            val key = listOf(
+                "v1",
+                cfg.model.id,
+                cfg.effectiveScale,
+                cfg.effectiveNoise,
+                precision,
+                skipIfWidthAtLeast,
+                processingMaxWidth,
+                outputMaxWidth,
+                outputMaxMegapixels,
+                quality,
+                convertPngToWebp,
+            ).joinToString("|")
+            val digest = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
+            return digest.take(6).joinToString("") { "%02x".format(it) }
+        }
+
+    val configSummary: String
+        get() {
+            val cfg = engineConfig
+            val noiseLabel = cfg.model.noiseLevels.firstOrNull { it.first == cfg.effectiveNoise }?.second
+            return listOfNotNull(cfg.model.label, "${cfg.effectiveScale}x", noiseLabel).joinToString(" · ")
+        }
+
+    fun isExcluded(source: String, mangaKey: String): Boolean = source in excludedSources || mangaKey in excludedManga
+}
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val treeUri = stringPreferencesKey("tree_uri")
+        val model = stringPreferencesKey("model")
+        val scale = intPreferencesKey("scale")
+        val noise = intPreferencesKey("noise")
+        val precision = intPreferencesKey("precision")
+        val backend = stringPreferencesKey("backend")
+        val tileSize = intPreferencesKey("tile_size")
+        val tileSleepMs = intPreferencesKey("tile_sleep_ms")
+        val skipIfWidthAtLeast = intPreferencesKey("skip_width")
+        val processingMaxWidth = intPreferencesKey("processing_max_width")
+        val outputMaxWidth = intPreferencesKey("output_max_width")
+        val outputMaxMegapixels = intPreferencesKey("output_max_mp")
+        val quality = intPreferencesKey("quality")
+        val convertPngToWebp = booleanPreferencesKey("png_to_webp")
+        val backups = booleanPreferencesKey("backups")
+        val backupRetentionDays = intPreferencesKey("backup_retention_days")
+        val requireCharging = booleanPreferencesKey("require_charging")
+        val requireBatteryNotLow = booleanPreferencesKey("require_battery_not_low")
+        val requireDeviceIdle = booleanPreferencesKey("require_device_idle")
+        val autoUpscale = booleanPreferencesKey("auto_upscale")
+        val excludedSources = stringSetPreferencesKey("excluded_sources")
+        val excludedManga = stringSetPreferencesKey("excluded_manga")
+        val onboardingDone = booleanPreferencesKey("onboarding_done")
+        val themeMode = intPreferencesKey("theme_mode")
+    }
+
+    val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
+        val d = AppSettings()
+        val model = UpscaleModel.fromId(p[Keys.model])
+        AppSettings(
+            treeUri = p[Keys.treeUri],
+            model = model,
+            scale = p[Keys.scale] ?: d.scale,
+            noise = p[Keys.noise] ?: model.defaultNoise,
+            precision = p[Keys.precision] ?: d.precision,
+            backend = ProcessingBackend.fromId(p[Keys.backend]),
+            tileSize = p[Keys.tileSize] ?: d.tileSize,
+            tileSleepMs = p[Keys.tileSleepMs] ?: d.tileSleepMs,
+            skipIfWidthAtLeast = p[Keys.skipIfWidthAtLeast] ?: d.skipIfWidthAtLeast,
+            processingMaxWidth = p[Keys.processingMaxWidth] ?: d.processingMaxWidth,
+            outputMaxWidth = p[Keys.outputMaxWidth] ?: d.outputMaxWidth,
+            outputMaxMegapixels = p[Keys.outputMaxMegapixels] ?: d.outputMaxMegapixels,
+            quality = p[Keys.quality] ?: d.quality,
+            convertPngToWebp = p[Keys.convertPngToWebp] ?: d.convertPngToWebp,
+            backups = p[Keys.backups] ?: d.backups,
+            backupRetentionDays = p[Keys.backupRetentionDays] ?: d.backupRetentionDays,
+            requireCharging = p[Keys.requireCharging] ?: d.requireCharging,
+            requireBatteryNotLow = p[Keys.requireBatteryNotLow] ?: d.requireBatteryNotLow,
+            requireDeviceIdle = p[Keys.requireDeviceIdle] ?: d.requireDeviceIdle,
+            autoUpscaleNewDownloads = p[Keys.autoUpscale] ?: d.autoUpscaleNewDownloads,
+            excludedSources = p[Keys.excludedSources] ?: emptySet(),
+            excludedManga = p[Keys.excludedManga] ?: emptySet(),
+            onboardingDone = p[Keys.onboardingDone] ?: false,
+            themeMode = p[Keys.themeMode] ?: 0,
+        )
+    }
+
+    suspend fun current(): AppSettings = settings.first()
+
+    suspend fun setTreeUri(uri: String?) = edit { if (uri == null) it.remove(Keys.treeUri) else it[Keys.treeUri] = uri }
+    suspend fun setOnboardingDone(done: Boolean) = edit { it[Keys.onboardingDone] = done }
+    suspend fun setModel(model: UpscaleModel) = edit {
+        it[Keys.model] = model.id
+        it[Keys.noise] = model.defaultNoise
+        it[Keys.scale] = model.effectiveScale(it[Keys.scale] ?: 2)
+    }
+    suspend fun setScale(v: Int) = edit { it[Keys.scale] = v }
+    suspend fun setNoise(v: Int) = edit { it[Keys.noise] = v }
+    suspend fun setPrecision(v: Int) = edit { it[Keys.precision] = v }
+    suspend fun setBackend(v: ProcessingBackend) = edit { it[Keys.backend] = v.id }
+    suspend fun setTileSize(v: Int) = edit { it[Keys.tileSize] = v }
+    suspend fun setTileSleepMs(v: Int) = edit { it[Keys.tileSleepMs] = v }
+    suspend fun setSkipIfWidthAtLeast(v: Int) = edit { it[Keys.skipIfWidthAtLeast] = v }
+    suspend fun setProcessingMaxWidth(v: Int) = edit { it[Keys.processingMaxWidth] = v }
+    suspend fun setOutputMaxWidth(v: Int) = edit { it[Keys.outputMaxWidth] = v }
+    suspend fun setOutputMaxMegapixels(v: Int) = edit { it[Keys.outputMaxMegapixels] = v }
+    suspend fun setQuality(v: Int) = edit { it[Keys.quality] = v }
+    suspend fun setConvertPngToWebp(v: Boolean) = edit { it[Keys.convertPngToWebp] = v }
+    suspend fun setBackups(v: Boolean) = edit { it[Keys.backups] = v }
+    suspend fun setBackupRetentionDays(v: Int) = edit { it[Keys.backupRetentionDays] = v }
+    suspend fun setRequireCharging(v: Boolean) = edit { it[Keys.requireCharging] = v }
+    suspend fun setRequireBatteryNotLow(v: Boolean) = edit { it[Keys.requireBatteryNotLow] = v }
+    suspend fun setRequireDeviceIdle(v: Boolean) = edit { it[Keys.requireDeviceIdle] = v }
+    suspend fun setAutoUpscale(v: Boolean) = edit { it[Keys.autoUpscale] = v }
+    suspend fun setThemeMode(v: Int) = edit { it[Keys.themeMode] = v }
+
+    suspend fun setSourceExcluded(source: String, excluded: Boolean) = edit {
+        val cur = it[Keys.excludedSources] ?: emptySet()
+        it[Keys.excludedSources] = if (excluded) cur + source else cur - source
+    }
+
+    suspend fun setMangaExcluded(mangaKey: String, excluded: Boolean) = edit {
+        val cur = it[Keys.excludedManga] ?: emptySet()
+        it[Keys.excludedManga] = if (excluded) cur + mangaKey else cur - mangaKey
+    }
+
+    private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
+        context.dataStore.edit { block(it) }
+    }
+}

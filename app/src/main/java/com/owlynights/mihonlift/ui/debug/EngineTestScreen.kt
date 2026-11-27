@@ -1,0 +1,408 @@
+package com.owlynights.mihonlift.ui.debug
+
+import android.graphics.Bitmap
+import android.graphics.ImageDecoder
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BlurOn
+import androidx.compose.material.icons.outlined.DeveloperBoard
+import androidx.compose.material.icons.outlined.GridOn
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Memory
+import androidx.compose.material.icons.outlined.Warning
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.owlynights.mihonlift.AppContainer
+import com.owlynights.mihonlift.BuildConfig
+import com.owlynights.mihonlift.engine.DeviceNpu
+import com.owlynights.mihonlift.engine.EngineConfig
+import com.owlynights.mihonlift.engine.NpuModels
+import com.owlynights.mihonlift.engine.ProcessingBackend
+import com.owlynights.mihonlift.engine.UpscaleEngine
+import com.owlynights.mihonlift.engine.UpscaleModel
+import com.owlynights.mihonlift.ui.BackButton
+import com.owlynights.mihonlift.ui.components.ListPreference
+import com.owlynights.mihonlift.ui.components.PreferenceHeader
+import com.owlynights.mihonlift.ui.components.SliderPreference
+import com.owlynights.mihonlift.ui.components.TextPreference
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Processor choices of the engine test: the real backends plus a debug-only LiteRT CPU run. */
+private sealed interface TestProcessor {
+    val label: String
+
+    data class Backend(val backend: ProcessingBackend, override val label: String) : TestProcessor
+
+    /** Debug builds: the MediaTek code path (LiteRT C API + NPU tiling) executed on the CPU. */
+    data object LiteRtCpu : TestProcessor {
+        override val label = "MediaTek path on CPU (LiteRT, debug)"
+    }
+}
+
+private val precisionLabels = listOf(0 to "FP16 (fast)", 1 to "FP32 (exact, slower)", 3 to "BF16")
+
+private data class TestRun(val title: String, val detail: String, val ok: Boolean)
+
+/**
+ * Engine playground: pick an image and any processor / model / scale / denoise / precision / tile
+ * size, independent of the saved settings, then compare and time the result.
+ */
+@Composable
+fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
+    val context = container.context
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+    val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
+
+    var input by remember { mutableStateOf<Bitmap?>(null) }
+    var output by remember { mutableStateOf<Bitmap?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var percent by remember { mutableIntStateOf(0) }
+    var showOutput by remember { mutableStateOf(true) }
+    val runs = remember { mutableStateListOf<TestRun>() }
+
+    var deviceNpu by remember { mutableStateOf<DeviceNpu?>(null) }
+
+    // Test options; start from the saved settings.
+    var loaded by remember { mutableStateOf(false) }
+    var processor by remember { mutableStateOf<TestProcessor>(TestProcessor.Backend(ProcessingBackend.AUTO, "Automatic")) }
+    var model by remember { mutableStateOf(UpscaleModel.REAL_CUGAN_SE) }
+    var scale by remember { mutableIntStateOf(2) }
+    var noise by remember { mutableIntStateOf(UpscaleModel.REAL_CUGAN_SE.defaultNoise) }
+    var precision by remember { mutableIntStateOf(0) }
+    var tileSize by remember { mutableIntStateOf(128) }
+
+    suspend fun resetFromSettings() {
+        val s = container.settings.current()
+        model = s.model
+        scale = s.engineConfig.effectiveScale
+        noise = s.engineConfig.effectiveNoise
+        precision = s.precision
+        tileSize = s.tileSize
+        processor = TestProcessor.Backend(s.backend, s.backend.label)
+    }
+
+    LaunchedEffect(Unit) {
+        resetFromSettings()
+        loaded = true
+        deviceNpu = withContext(Dispatchers.IO) { UpscaleEngine.deviceNpu(context) }
+    }
+
+    LaunchedEffect(busy) {
+        while (busy) {
+            percent = UpscaleEngine.progressPercent()
+            delay(200)
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri: Uri? ->
+        uri ?: return@rememberLauncherForActivityResult
+        scope.launch {
+            output = null
+            status = null
+            input = withContext(Dispatchers.IO) {
+                runCatching {
+                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, _, _ ->
+                        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }
+                }.onFailure { status = "Could not open: ${it.message}" }.getOrNull()
+            }
+        }
+    }
+
+    val npu = deviceNpu
+    val processorChoices = buildList {
+        add(TestProcessor.Backend(ProcessingBackend.AUTO, "Automatic (NPU when possible)"))
+        add(TestProcessor.Backend(ProcessingBackend.VULKAN, ProcessingBackend.VULKAN.label))
+        add(TestProcessor.Backend(ProcessingBackend.CPU, "CPU (ncnn, slow)"))
+        if (npu is DeviceNpu.Qualcomm) add(TestProcessor.Backend(ProcessingBackend.QUALCOMM, npu.label))
+        if (npu == DeviceNpu.MediaTek) add(TestProcessor.Backend(ProcessingBackend.MEDIATEK, ProcessingBackend.MEDIATEK.label))
+        if (BuildConfig.DEBUG) add(TestProcessor.LiteRtCpu)
+    }
+    val backend = (processor as? TestProcessor.Backend)?.backend
+    val config = EngineConfig(
+        model = model,
+        scale = scale,
+        noise = noise,
+        precision = precision,
+        tileSize = tileSize,
+        tileSleepMs = 0,
+        backend = backend ?: ProcessingBackend.VULKAN,
+    )
+    val npuModel = NpuModels.modelName(config)
+    val wantsNpu = processor == TestProcessor.LiteRtCpu || backend == ProcessingBackend.QUALCOMM || backend == ProcessingBackend.MEDIATEK
+    val ncnnOptionsApply = processor != TestProcessor.LiteRtCpu && backend != ProcessingBackend.QUALCOMM && backend != ProcessingBackend.MEDIATEK
+    val noiseLabel = model.noiseLevels.firstOrNull { it.first == config.effectiveNoise }?.second
+    val configLabel = listOfNotNull(model.label, "${config.effectiveScale}x", noiseLabel).joinToString(" · ")
+
+    fun run() {
+        val src = input ?: return
+        busy = true
+        output = null
+        status = "Initializing…"
+        val chosen = processor
+        val cfg = config
+        scope.launch {
+            val started = System.currentTimeMillis()
+            var initMs = 0L
+            val (out, label) = withContext(Dispatchers.Default) {
+                if (chosen == TestProcessor.LiteRtCpu) {
+                    UpscaleEngine.debugLiteRtCpu(context, cfg, src)
+                } else {
+                    UpscaleEngine.exclusive {
+                        if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to "Model init failed"
+                        initMs = System.currentTimeMillis() - started
+                        val out = UpscaleEngine.upscale(src)
+                        // Read after the run: an NPU failure switches to the GPU mid-page.
+                        val st = UpscaleEngine.status.value
+                        out to (st.backendLabel + (st.npuNote?.let { " ($it)" } ?: ""))
+                    }
+                }
+            }
+            val total = System.currentTimeMillis() - started
+            output = out
+            showOutput = true
+            busy = false
+            val precisionLabel = if (ncnnOptionsApply) " · " + (precisionLabels.firstOrNull { it.first == cfg.precision }?.second?.substringBefore(" ") ?: "FP16") + " · tile ${cfg.tileSize}" else ""
+            val detail = if (out != null) {
+                "${src.width}×${src.height} → ${out.width}×${out.height} · " +
+                    (if (initMs > 0) "init $initMs ms · upscale ${total - initMs} ms" else "$total ms")
+            } else {
+                "Failed: $label"
+            }
+            status = if (out != null) "$label · $detail" else detail
+            runs.add(0, TestRun("$label · $configLabel$precisionLabel", detail, out != null))
+            if (runs.size > 20) runs.removeAt(runs.lastIndex)
+        }
+    }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text("Engine test") }, navigationIcon = { BackButton(onBack) }) },
+        snackbarHost = { SnackbarHost(snackbar) },
+    ) { padding ->
+        Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
+            Card(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+            ) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("Engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    val cs = MaterialTheme.colorScheme
+                    Text(
+                        if (UpscaleEngine.isAvailable) "Native library loaded" else "Native library NOT loaded (unsupported ABI?)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text("NPU on this device: ${npu?.label ?: "checking…"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Text(
+                        "Last used: ${engine.backendLabel}" + (engine.npuNote?.let { " · $it" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+
+            PreferenceHeader("Image")
+            TextPreference(
+                title = "Test image",
+                subtitle = input?.let { "${it.width}×${it.height} px · tap to change" } ?: "None. Tap to pick one (a manga page works best)",
+                icon = Icons.Outlined.Image,
+                onClick = { if (!busy) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+            )
+
+            Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { PreferenceHeader("Options") }
+                TextButton(enabled = loaded && !busy, onClick = { scope.launch { resetFromSettings() } }) { Text("Reset to my settings") }
+            }
+            ListPreference(
+                title = "Processor",
+                value = processor,
+                entries = processorChoices.map { it to it.label },
+                icon = Icons.Outlined.DeveloperBoard,
+                subtitle = processor.label,
+            ) { processor = it }
+            ListPreference(
+                title = "Model",
+                value = model,
+                entries = UpscaleModel.entries.map { it to it.label },
+                icon = Icons.Outlined.AutoAwesome,
+                subtitle = "${model.label} — ${model.description}",
+            ) {
+                model = it
+                scale = it.effectiveScale(scale)
+                noise = it.defaultNoise
+            }
+            ListPreference(
+                title = "Scale",
+                value = config.effectiveScale,
+                entries = model.scales.map { it to "${it}x" },
+                icon = Icons.Outlined.ZoomIn,
+            ) { scale = it }
+            if (model.noiseLevels.isNotEmpty()) {
+                ListPreference(
+                    title = "Denoise",
+                    value = config.effectiveNoise,
+                    entries = model.noiseLevels,
+                    icon = Icons.Outlined.BlurOn,
+                ) { noise = it }
+            }
+            ListPreference(
+                title = "Precision",
+                value = precision,
+                entries = precisionLabels,
+                icon = Icons.Outlined.Memory,
+                subtitle = (precisionLabels.firstOrNull { it.first == precision }?.second ?: "FP16") +
+                    if (ncnnOptionsApply) "" else " (GPU / CPU only; the NPU models are FP16)",
+            ) { precision = it }
+            SliderPreference(
+                title = "Tile size",
+                value = tileSize,
+                range = 64..512,
+                step = 32,
+                icon = Icons.Outlined.GridOn,
+                format = { "$it px" + if (ncnnOptionsApply) "" else " (GPU / CPU only; the NPU uses 256 px tiles)" },
+            ) { tileSize = it }
+            if (wantsNpu && npuModel == null) {
+                TextPreference(
+                    title = "No NPU model for this combination",
+                    subtitle = "${NpuModels.SUPPORTED_DESCRIPTION}. This run will use the GPU.",
+                    icon = Icons.Outlined.Warning,
+                )
+            }
+
+            Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(
+                    enabled = input != null && !busy && loaded && UpscaleEngine.isAvailable,
+                    onClick = { run() },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Icon(Icons.Outlined.AutoAwesome, null)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Upscale")
+                }
+                if (busy) {
+                    OutlinedButton(onClick = { UpscaleEngine.abort() }) { Text("Cancel") }
+                }
+                if (!busy && backend != null && backend != ProcessingBackend.CPU) {
+                    OutlinedButton(
+                        enabled = loaded,
+                        onClick = {
+                            scope.launch {
+                                val repo = container.settings
+                                repo.setModel(model)
+                                repo.setScale(config.effectiveScale)
+                                repo.setNoise(config.effectiveNoise)
+                                repo.setPrecision(precision)
+                                repo.setTileSize(tileSize)
+                                repo.setBackend(backend)
+                                snackbar.showSnackbar("Saved as your upscaling settings")
+                            }
+                        },
+                    ) { Text("Use as settings") }
+                }
+            }
+
+            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (busy) {
+                    if (engine.preparingNpu) {
+                        Text("Preparing the ${engine.backendLabel} model (first use, can take a minute)…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                    } else {
+                        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
+                    }
+                }
+                status?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                if (output != null) {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        SegmentedButton(
+                            selected = !showOutput,
+                            onClick = { showOutput = false },
+                            shape = SegmentedButtonDefaults.itemShape(0, 2),
+                        ) { Text("Original") }
+                        SegmentedButton(
+                            selected = showOutput,
+                            onClick = { showOutput = true },
+                            shape = SegmentedButtonDefaults.itemShape(1, 2),
+                        ) { Text("Upscaled") }
+                    }
+                }
+                val shown = if (showOutput) output ?: input else input
+                shown?.let {
+                    Image(
+                        it.asImageBitmap(),
+                        null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1)),
+                    )
+                }
+            }
+
+            if (runs.isNotEmpty()) {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { PreferenceHeader("Runs") }
+                    TextButton(onClick = { runs.clear() }) { Text("Clear") }
+                }
+                runs.forEach { r ->
+                    TextPreference(
+                        title = r.title,
+                        subtitle = r.detail,
+                        icon = if (r.ok) null else Icons.Outlined.Warning,
+                    )
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}

@@ -1,0 +1,386 @@
+package com.owlynights.mihonlift.work
+
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.os.Build
+import android.os.PowerManager
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import com.owlynights.mihonlift.MainActivity
+import com.owlynights.mihonlift.MihonLiftApp
+import com.owlynights.mihonlift.R
+import com.owlynights.mihonlift.data.AppSettings
+import com.owlynights.mihonlift.data.ChapterEntity
+import com.owlynights.mihonlift.data.ChapterStatus
+import com.owlynights.mihonlift.engine.UpscaleEngine
+import com.owlynights.mihonlift.storage.ChapterOutcome
+import com.owlynights.mihonlift.storage.LibraryScanner
+import com.owlynights.mihonlift.storage.ProcessControl
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+
+object WorkScheduler {
+    const val UPSCALE = "upscale"
+    private const val SCAN_PERIODIC = "scan-periodic"
+    private const val SCAN_ONCE = "scan-once"
+
+    private fun constraints(s: AppSettings) = Constraints.Builder()
+        .setRequiresCharging(s.requireCharging)
+        .setRequiresBatteryNotLow(s.requireBatteryNotLow)
+        .setRequiresDeviceIdle(s.requireDeviceIdle)
+        .build()
+
+    /** Starts the queue worker (respecting the charging / battery / idle constraints). */
+    fun startUpscale(context: Context, s: AppSettings) {
+        val req = OneTimeWorkRequestBuilder<UpscaleWorker>()
+            .setConstraints(constraints(s))
+            .addTag(UPSCALE)
+            .build()
+        WorkManager.getInstance(context).enqueueUniqueWork(UPSCALE, ExistingWorkPolicy.KEEP, req)
+    }
+
+    /** Starts the queue now, ignoring constraints (manual "Start now"). Keeps a worker that is already running. */
+    suspend fun startNow(context: Context, s: AppSettings) {
+        val wm = WorkManager.getInstance(context)
+        val running = wm.getWorkInfosForUniqueWorkFlow(UPSCALE).first().any { it.state == WorkInfo.State.RUNNING }
+        if (running) return
+        val req = OneTimeWorkRequestBuilder<UpscaleWorker>().addTag(UPSCALE).build()
+        wm.enqueueUniqueWork(UPSCALE, ExistingWorkPolicy.REPLACE, req)
+    }
+
+    /** A worker still waiting for its constraints picks up changed settings. */
+    suspend fun reapplyConstraints(context: Context, s: AppSettings) {
+        val wm = WorkManager.getInstance(context)
+        if (wm.getWorkInfosForUniqueWorkFlow(UPSCALE).first().any { it.state == WorkInfo.State.ENQUEUED }) {
+            val req = OneTimeWorkRequestBuilder<UpscaleWorker>().setConstraints(constraints(s)).addTag(UPSCALE).build()
+            wm.enqueueUniqueWork(UPSCALE, ExistingWorkPolicy.REPLACE, req)
+        }
+    }
+
+    fun pause(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(UPSCALE)
+    }
+
+    fun observeUpscale(context: Context) = WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(UPSCALE)
+
+    fun schedulePeriodicScan(context: Context) {
+        val req = PeriodicWorkRequestBuilder<ScanWorker>(1, TimeUnit.HOURS).build()
+        WorkManager.getInstance(context).enqueueUniquePeriodicWork(SCAN_PERIODIC, ExistingPeriodicWorkPolicy.KEEP, req)
+    }
+
+    fun scanOnce(context: Context) {
+        val req = OneTimeWorkRequestBuilder<ScanWorker>().build()
+        WorkManager.getInstance(context).enqueueUniqueWork(SCAN_ONCE, ExistingWorkPolicy.KEEP, req)
+    }
+}
+
+object Notifications {
+    const val CHANNEL_UPSCALE = "upscale"
+    const val CHANNEL_DONE = "upscale_done"
+    const val ID_PROGRESS = 1001
+    const val ID_DONE = 1002
+
+    fun createChannels(context: Context) {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        nm.createNotificationChannel(
+            NotificationChannel(CHANNEL_UPSCALE, "Upscale progress", NotificationManager.IMPORTANCE_LOW).apply {
+                setShowBadge(false)
+            },
+        )
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Upscale finished", NotificationManager.IMPORTANCE_DEFAULT))
+    }
+
+    fun contentIntent(context: Context): PendingIntent = PendingIntent.getActivity(
+        context,
+        0,
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+}
+
+/**
+ * Drains the Room-backed queue one chapter at a time, as a foreground worker.
+ * The queue lives in the database, so after process death / the Android 15 time limit the next run
+ * resumes where this one stopped (RUNNING rows go back to PENDING).
+ */
+class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    private val container = (context.applicationContext as MihonLiftApp).container
+    private val dao = container.db.chapters()
+    private val power = context.getSystemService(PowerManager::class.java)
+    private var lastNotify = 0L
+
+    override suspend fun doWork(): Result {
+        currentCoroutineContext().job.invokeOnCompletion { cause ->
+            if (cause != null) UpscaleEngine.abort()
+        }
+        dao.resetRunning()
+        trySetForeground(buildNotification("Starting…", null, 0, 0))
+
+        var chaptersDone = 0
+        var pagesThisRun = 0
+        var avgMillis = 0L
+        var emptyChecks = 0
+        try {
+            while (true) {
+                currentCoroutineContext().ensureActive()
+                val next = dao.nextPending()
+                if (next == null) {
+                    // Re-check once so a chapter queued while we were finishing is not stranded.
+                    if (++emptyChecks >= 2) break
+                    delay(1500)
+                    continue
+                }
+                emptyChecks = 0
+                val s = container.settings.current()
+                val io = container.chapterIo() ?: run {
+                    Log.e(TAG, "Mihon folder not accessible")
+                    return Result.failure()
+                }
+
+                // Up to date already (same config, untouched since we wrote it)?
+                if (next.configHash == s.configHash && next.doneFingerprint == next.fingerprint) {
+                    dao.upsert(next.copy(status = ChapterStatus.DONE, queuedAt = 0))
+                    continue
+                }
+
+                // Mihon may still be writing a freshly downloaded chapter. Our own writes (resumed or
+                // re-run chapters) don't count.
+                val touchedByUs = next.hasBackup || next.doneFingerprint != null ||
+                    container.db.pages().forChapter(next.relPath).isNotEmpty()
+                val age = System.currentTimeMillis() - next.lastModified
+                if (!touchedByUs && age in 0 until LibraryScanner.SETTLE_MILLIS) {
+                    container.updateProgress { it.copy(running = true, pausedReason = "Waiting for the download to settle") }
+                    delay(LibraryScanner.SETTLE_MILLIS - age)
+                }
+
+                val chaptersTotal = chaptersDone + dao.pendingCount()
+                var chapter = next.copy(status = ChapterStatus.RUNNING, pagesDone = 0, pagesSkipped = 0, lastError = null, updatedAt = System.currentTimeMillis())
+                dao.upsert(chapter)
+                container.updateProgress {
+                    it.copy(
+                        running = true,
+                        pausedReason = null,
+                        chapterPath = chapter.relPath,
+                        manga = chapter.manga,
+                        chapter = chapter.name,
+                        page = 0,
+                        pageTotal = chapter.pageCount,
+                        chaptersDone = chaptersDone,
+                        chaptersTotal = chaptersTotal,
+                        avgPageMillis = avgMillis,
+                        pagesThisRun = pagesThisRun,
+                    )
+                }
+
+                val ctl = object : ProcessControl {
+                    override suspend fun checkpoint() {
+                        currentCoroutineContext().ensureActive()
+                        while (isHot()) {
+                            container.updateProgress { it.copy(pausedReason = "Paused: device is hot") }
+                            notify(chapter, "Paused: device is hot", force = true)
+                            delay(15_000)
+                            currentCoroutineContext().ensureActive()
+                        }
+                        if (container.progress.value.pausedReason != null) container.updateProgress { it.copy(pausedReason = null) }
+                    }
+
+                    override fun isAborted(): Boolean = isStopped
+
+                    override fun onPage(index: Int, total: Int, name: String) {
+                        container.updateProgress { it.copy(page = index, pageTotal = total, pageName = name) }
+                        notify(chapter, null)
+                    }
+
+                    override fun onPageFinished(millis: Long) {
+                        pagesThisRun++
+                        avgMillis = if (avgMillis == 0L) millis else (avgMillis * 4 + millis) / 5
+                        container.updateProgress { it.copy(avgPageMillis = avgMillis, pagesThisRun = pagesThisRun) }
+                    }
+
+                    override suspend fun onOriginalSecured() {
+                        chapter = chapter.copy(hasBackup = container.settings.current().backups)
+                        withContext(NonCancellable) { dao.upsert(chapter) }
+                    }
+                }
+
+                val outcome = container.writeLock.withLock { io.upscale(chapter, s, ctl) }
+                val now = System.currentTimeMillis()
+                val latest = dao.get(chapter.relPath) ?: chapter
+                val updated: ChapterEntity = when (outcome) {
+                    is ChapterOutcome.Done -> latest.copy(
+                        status = if (outcome.pagesDone == 0 && outcome.pagesFailed == 0) ChapterStatus.SKIPPED else if (outcome.pagesDone == 0) ChapterStatus.FAILED else ChapterStatus.DONE,
+                        configHash = s.configHash,
+                        configSummary = s.configSummary,
+                        fingerprint = outcome.fingerprint,
+                        doneFingerprint = outcome.fingerprint,
+                        pagesDone = outcome.pagesDone,
+                        pagesSkipped = outcome.pagesSkipped,
+                        pageCount = maxOf(latest.pageCount, outcome.pagesDone + outcome.pagesSkipped + outcome.pagesFailed),
+                        lastError = outcome.lastError,
+                        bytesBefore = outcome.bytesBefore,
+                        bytesAfter = outcome.bytesAfter,
+                        hasBackup = outcome.hasBackup,
+                        upscaledAt = now,
+                        queuedAt = 0,
+                        updatedAt = now,
+                    )
+                    is ChapterOutcome.AlreadyUpscaled -> latest.copy(
+                        status = ChapterStatus.DONE,
+                        configHash = outcome.configHash,
+                        fingerprint = outcome.fingerprint,
+                        doneFingerprint = outcome.fingerprint,
+                        hasBackup = outcome.hasBackup,
+                        lastError = "Already upscaled (marker found)",
+                        queuedAt = 0,
+                        updatedAt = now,
+                    )
+                    is ChapterOutcome.Gone -> latest.copy(status = ChapterStatus.GONE, lastError = outcome.reason, queuedAt = 0, updatedAt = now)
+                    is ChapterOutcome.Failed -> latest.copy(
+                        status = ChapterStatus.FAILED,
+                        lastError = outcome.reason,
+                        pagesDone = outcome.pagesDone,
+                        pagesSkipped = outcome.pagesSkipped,
+                        queuedAt = 0,
+                        updatedAt = now,
+                    )
+                    ChapterOutcome.Cancelled -> latest.copy(status = ChapterStatus.PENDING, updatedAt = now)
+                }
+                withContext(NonCancellable) { dao.upsert(updated) }
+                if (outcome == ChapterOutcome.Cancelled) throw CancellationException("Cancelled")
+                chaptersDone++
+            }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { dao.resetRunning() }
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Upscale worker crashed", e)
+            withContext(NonCancellable) { dao.resetRunning() }
+            return Result.retry()
+        } finally {
+            container.updateProgress { UpscaleProgress0 }
+            UpscaleEngine.release()
+        }
+        if (chaptersDone > 0) notifyFinished(chaptersDone, pagesThisRun)
+        return Result.success()
+    }
+
+    private fun isHot(): Boolean = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+
+    private suspend fun trySetForeground(n: android.app.Notification) {
+        try {
+            val type = if (Build.VERSION.SDK_INT >= 35) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+            } else {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            }
+            setForeground(ForegroundInfo(Notifications.ID_PROGRESS, n, type))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // Background start not allowed (e.g. auto-upscale after a periodic scan): run without it.
+            Log.w(TAG, "Could not start foreground", e)
+        }
+    }
+
+    private fun notify(chapter: ChapterEntity, paused: String?, force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastNotify < 1000) return
+        lastNotify = now
+        val p = container.progress.value
+        val n = buildNotification(
+            title = paused ?: "Upscaling chapter ${p.chaptersDone + 1} of ${maxOf(p.chaptersTotal, 1)}",
+            text = "${chapter.manga} · ${chapter.name}",
+            page = p.page,
+            total = p.pageTotal,
+        )
+        try {
+            applicationContext.getSystemService(NotificationManager::class.java).notify(Notifications.ID_PROGRESS, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    private fun buildNotification(title: String, text: String?, page: Int, total: Int): android.app.Notification {
+        val p = container.progress.value
+        val remaining = (total - page).coerceAtLeast(0)
+        val eta = if (p.avgPageMillis > 0 && total > 0) " · ~${formatEta(remaining * p.avgPageMillis)} left" else ""
+        val cancel = WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
+        return NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_UPSCALE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text?.let { if (total > 0) "$it · page ${page + 1}/$total$eta" else it })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text?.let { if (total > 0) "$it\nPage ${page + 1} of $total$eta" else it }))
+            .setProgress(total, page, total == 0)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setContentIntent(Notifications.contentIntent(applicationContext))
+            .addAction(0, "Cancel", cancel)
+            .build()
+    }
+
+    private fun notifyFinished(chapters: Int, pages: Int) {
+        val n = NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_DONE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Upscaling finished")
+            .setContentText("$chapters chapter(s), $pages page(s) upscaled")
+            .setContentIntent(Notifications.contentIntent(applicationContext))
+            .setAutoCancel(true)
+            .build()
+        try {
+            applicationContext.getSystemService(NotificationManager::class.java).notify(Notifications.ID_DONE, n)
+        } catch (_: SecurityException) {
+        }
+    }
+
+    companion object {
+        private const val TAG = "UpscaleWorker"
+        private val UpscaleProgress0 = com.owlynights.mihonlift.UpscaleProgress()
+
+        fun formatEta(ms: Long): String {
+            val s = ms / 1000
+            return when {
+                s < 60 -> "${s}s"
+                s < 3600 -> "${s / 60}m ${s % 60}s"
+                else -> "${s / 3600}h ${(s % 3600) / 60}m"
+            }
+        }
+    }
+}
+
+/** Periodic scan: finds new / changed / deleted chapters and, if enabled, queues new downloads. */
+class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as MihonLiftApp).container
+        val s = container.settings.current()
+        if (s.treeUri == null) return Result.success()
+        container.scanNow()
+        if (s.backupRetentionDays > 0) {
+            val cutoff = System.currentTimeMillis() - s.backupRetentionDays * 24L * 3600 * 1000
+            runCatching { container.backupStore()?.deleteOlderThan(cutoff) }
+        }
+        return Result.success()
+    }
+}
