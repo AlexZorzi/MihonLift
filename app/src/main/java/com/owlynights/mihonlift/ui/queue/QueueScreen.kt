@@ -124,6 +124,7 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
                     enginePercent = enginePercent,
                     settings = settings,
                     onStartNow = { scope.launch { WorkScheduler.startNow(context, settings) } },
+                    onSkipWait = { container.skipSettleWait() },
                 )
             }
             items(queue, key = { it.relPath }) { ch ->
@@ -160,6 +161,7 @@ private fun StatusCard(
     enginePercent: Int,
     settings: AppSettings,
     onStartNow: () -> Unit,
+    onSkipWait: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
@@ -174,7 +176,16 @@ private fun StatusCard(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             val hot = it.contains("hot")
                             Icon(if (hot) Icons.Outlined.Thermostat else Icons.Outlined.HourglassTop, null, tint = if (hot) cs.error else cs.primary)
-                            Text(it, color = if (hot) cs.error else cs.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp))
+                            Text(it, color = if (hot) cs.error else cs.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
+                        }
+                        if (progress.settling) {
+                            Text(
+                                "Mihon may still be saving this chapter. Start now if the download has finished.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            FilledTonalButton(onClick = onSkipWait, modifier = Modifier.padding(top = 8.dp)) { Text("Start now") }
                         }
                         Spacer(Modifier.height(8.dp))
                     }

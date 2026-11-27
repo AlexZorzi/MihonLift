@@ -31,6 +31,8 @@ data class UpscaleProgress(
     val running: Boolean = false,
     /** Non-null while paused, with the reason. */
     val pausedReason: String? = null,
+    /** Waiting for a fresh download to settle; the queue offers "Start now". */
+    val settling: Boolean = false,
     val chapterPath: String? = null,
     val manga: String? = null,
     val chapter: String? = null,
@@ -66,6 +68,19 @@ class AppContainer(val context: Context) {
     private val _progress = MutableStateFlow(UpscaleProgress())
     val progress: StateFlow<UpscaleProgress> = _progress.asStateFlow()
     fun updateProgress(block: (UpscaleProgress) -> UpscaleProgress) = _progress.update(block)
+
+    private val _skipSettle = MutableStateFlow(false)
+
+    /** True after the user tapped "Start now" during the settle wait; the worker clears it. */
+    val skipSettle: StateFlow<Boolean> = _skipSettle.asStateFlow()
+
+    fun skipSettleWait() {
+        _skipSettle.value = true
+    }
+
+    fun clearSkipSettle() {
+        _skipSettle.value = false
+    }
 
     private val _scan = MutableStateFlow(ScanState())
     val scan: StateFlow<ScanState> = _scan.asStateFlow()

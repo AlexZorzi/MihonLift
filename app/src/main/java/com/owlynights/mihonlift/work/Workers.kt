@@ -39,6 +39,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
 
 object WorkScheduler {
@@ -172,8 +173,28 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     container.db.pages().forChapter(next.relPath).isNotEmpty()
                 val age = System.currentTimeMillis() - next.lastModified
                 if (!touchedByUs && age in 0 until LibraryScanner.SETTLE_MILLIS) {
-                    container.updateProgress { it.copy(running = true, pausedReason = "Waiting for the download to settle") }
-                    delay(LibraryScanner.SETTLE_MILLIS - age)
+                    container.clearSkipSettle()
+                    var left = LibraryScanner.SETTLE_MILLIS - age
+                    while (left > 0 && !container.skipSettle.value) {
+                        val secs = (left + 999) / 1000
+                        container.updateProgress {
+                            it.copy(
+                                running = true,
+                                pausedReason = "Waiting for the download to settle · %d:%02d left".format(secs / 60, secs % 60),
+                                settling = true,
+                                manga = next.manga,
+                                chapter = next.name,
+                                page = 0,
+                                pageTotal = next.pageCount,
+                            )
+                        }
+                        // Wakes early when the user taps "Start now".
+                        withTimeoutOrNull(minOf(1000L, left)) { container.skipSettle.first { it } }
+                        left = LibraryScanner.SETTLE_MILLIS - (System.currentTimeMillis() - next.lastModified)
+                    }
+                    if (container.skipSettle.value) Log.i(TAG, "Settle wait skipped by the user for ${next.relPath}")
+                    container.clearSkipSettle()
+                    container.updateProgress { it.copy(pausedReason = null, settling = false) }
                 }
 
                 val chaptersTotal = chaptersDone + dao.pendingCount()
