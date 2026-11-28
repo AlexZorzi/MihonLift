@@ -21,15 +21,16 @@ import java.security.MessageDigest
  */
 object LiteRtNpu {
     const val CACHE_VERSION = "1"
-    private const val RUNTIME_VERSION = "2.3.0"
+    private const val RUNTIME_VERSION = "2.4.0"
     private const val TAG = "LiteRtNpu"
     private val mutableStates = MutableStateFlow<Map<String, NpuModelStatus>>(emptyMap())
     val states = mutableStates.asStateFlow()
 
     /**
-     * [libraries] are the vendor's LiteRT compiler plugin and dispatch library, from its
-     * litert-npu-runtime-* AAR. LiteRT loads every plugin / dispatch library it finds in the
-     * directory it is given, so each vendor gets a directory holding only its own (see [libraryDir]).
+     * [libraries] are the vendor's LiteRT compiler plugin and dispatch library (from its
+     * litert-npu-runtime-* AAR, or built from LiteRT source for Samsung). LiteRT loads every plugin /
+     * dispatch library it finds in the directory it is given, so each vendor gets a directory holding
+     * only its own (see [libraryDir]).
      */
     enum class Vendor(val id: String, val label: String, private val cacheRoot: String, val libraries: List<String>) {
         MEDIATEK(
@@ -46,7 +47,23 @@ object LiteRtNpu {
             "google-tensor-npu",
             listOf("libLiteRtCompilerPlugin_google_tensor.so", "libLiteRtDispatch_GoogleTensor.so"),
         ),
+
+        /**
+         * Exynos 2500 / 2600. Not on Maven: the adapters are built from LiteRT source and, like the
+         * AI LiteCore compiler they load by name, only packaged when the SDK is present at build time
+         * (see app/build.gradle.kts). The dispatch library talks to the firmware's libenn_public_api_cpp.so.
+         */
+        SAMSUNG(
+            "samsung",
+            "Exynos NPU",
+            "samsung-npu",
+            listOf("libLiteRtCompilerPlugin_Samsung.so", "libLiteRtDispatch_Samsung.so"),
+        ),
         ;
+
+        /** False when this build was made without the vendor's libraries (Samsung without its SDK). */
+        fun isPackaged(context: Context): Boolean =
+            libraries.all { File(context.applicationInfo.nativeLibraryDir, it).isFile }
 
         fun modelRoot(cpuValidationOnly: Boolean) = if (cpuValidationOnly) "litert-cpu-validation" else cacheRoot
     }
@@ -55,7 +72,7 @@ object LiteRtNpu {
         runCatching { System.loadLibrary("waifu2x-jni") }
     }
 
-    private val deviceVendor: Vendor? by lazy {
+    private val socVendor: Vendor? by lazy {
         val vendor = when {
             Build.VERSION.SDK_INT < 31 || Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a" -> null
             Build.SOC_MANUFACTURER.contains("mediatek", ignoreCase = true) ||
@@ -63,6 +80,9 @@ object LiteRtNpu {
             // Tensor G1 / G2 phones have no LiteRT driver; the library is the reliable marker.
             Build.SOC_MANUFACTURER.equals("google", ignoreCase = true) &&
                 File(TENSOR_DRIVER).exists() -> Vendor.GOOGLE_TENSOR
+            // SOC_MODEL is e.g. "s5e9955"; LiteRT's Samsung plugin supports E9955 and E9965 only.
+            Build.SOC_MANUFACTURER.equals("samsung", ignoreCase = true) &&
+                SAMSUNG_SOCS.any { Build.SOC_MODEL.contains(it, ignoreCase = true) } -> Vendor.SAMSUNG
             else -> null
         }
         Log.i(TAG, "SoC ${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}: ${vendor?.label ?: "no LiteRT NPU"}")
@@ -70,9 +90,10 @@ object LiteRtNpu {
     }
 
     private const val TENSOR_DRIVER = "/vendor/lib64/libedgetpu_litert.so"
+    private val SAMSUNG_SOCS = listOf("9955", "9965")
 
-    /** The LiteRT NPU of this device, or null. */
-    fun deviceVendor(): Vendor? = deviceVendor
+    /** The LiteRT NPU of this device that this build can drive, or null. */
+    fun deviceVendor(context: Context): Vendor? = socVendor?.takeIf { it.isPackaged(context) }
 
     fun isActive(): Boolean = runCatching { nativeIsActive() }.getOrDefault(false)
 
@@ -107,7 +128,7 @@ object LiteRtNpu {
     @Synchronized
     fun initialize(context: Context, modelName: String, retry: Boolean = false): Boolean {
         val model = prepare(context, modelName, retry) ?: return false
-        val vendor = deviceVendor ?: return false
+        val vendor = deviceVendor(context) ?: return false
         val error = runCatching {
             configure(context, vendor, modelName, model, cpuTest = false, prepareOnly = false)
         }.getOrElse { it.message ?: "Unable to initialize ${vendor.label}" }
@@ -173,7 +194,7 @@ object LiteRtNpu {
     ): File? {
         if (!cpuValidationOnly && mutableStates.value[modelName] is NpuModelStatus.Failed && !retry) return null
         return runCatching {
-            val vendor = deviceVendor
+            val vendor = deviceVendor(context)
             check(cpuValidationOnly || vendor != null) { "This device has no supported LiteRT NPU" }
             val manifest = JSONObject(
                 context.assets.open("litert-models/manifest.json").bufferedReader().use { it.readText() },

@@ -43,6 +43,8 @@
         <!-- Google Tensor NPU (Pixel 8+): also declared by the LiteRT runtime AAR, kept here so it is visible. -->
         <uses-native-library android:name="libedgetpu_litert.so" android:required="false" />
         <uses-native-library android:name="libedgetpu_util.so" android:required="false" />
+        <!-- Exynos NPU (Exynos 2500 / 2600): the LiteRT Samsung dispatch library loads the ENN runtime. -->
+        <uses-native-library android:name="libenn_public_api_cpp.so" android:required="false" />
 
         <activity
             android:name=".MainActivity"

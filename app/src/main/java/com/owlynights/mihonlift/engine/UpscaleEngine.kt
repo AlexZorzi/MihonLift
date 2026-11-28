@@ -114,13 +114,14 @@ enum class ProcessingBackend(val id: String, val label: String) {
     QUALCOMM("qualcomm", "Qualcomm NPU"),
     MEDIATEK("mediatek", "MediaTek NPU"),
     GOOGLE_TENSOR("google_tensor", "Google Tensor NPU"),
+    EXYNOS("exynos", "Exynos NPU"),
 
     /** ncnn without Vulkan. Much slower and hotter than the GPU; for devices without a working GPU. */
     CPU("cpu", "CPU (ncnn)"),
     ;
 
     /** A specific NPU (not AUTO, which may also pick one). */
-    val isNpu: Boolean get() = this == QUALCOMM || this == MEDIATEK || this == GOOGLE_TENSOR
+    val isNpu: Boolean get() = this == QUALCOMM || this == MEDIATEK || this == GOOGLE_TENSOR || this == EXYNOS
 
     companion object {
         fun fromId(id: String?): ProcessingBackend = entries.firstOrNull { it.id == id } ?: AUTO
@@ -142,6 +143,11 @@ sealed interface DeviceNpu {
     /** Tensor G3 and newer (Pixel 8+). */
     data object GoogleTensor : DeviceNpu {
         override val label get() = "Google Tensor NPU"
+    }
+
+    /** Exynos 2500 / 2600, in builds made with the Samsung SDK. */
+    data object Exynos : DeviceNpu {
+        override val label get() = "Exynos NPU"
     }
 
     data object None : DeviceNpu {
@@ -215,9 +221,10 @@ object UpscaleEngine {
         deviceNpu?.let { return it }
         val found = when {
             !isAvailable -> DeviceNpu.None
-            else -> when (LiteRtNpu.deviceVendor()) {
+            else -> when (LiteRtNpu.deviceVendor(context.applicationContext)) {
                 LiteRtNpu.Vendor.MEDIATEK -> DeviceNpu.MediaTek
                 LiteRtNpu.Vendor.GOOGLE_TENSOR -> DeviceNpu.GoogleTensor
+                LiteRtNpu.Vendor.SAMSUNG -> DeviceNpu.Exynos
                 null -> Waifu2x.qualcommArchitecture(context.applicationContext)?.let { DeviceNpu.Qualcomm(it) } ?: DeviceNpu.None
             }
         }
@@ -293,12 +300,13 @@ object UpscaleEngine {
             ProcessingBackend.VULKAN, ProcessingBackend.CPU -> null to false
             ProcessingBackend.AUTO -> when (npu) {
                 is DeviceNpu.Qualcomm -> Waifu2x.PROCESSING_BACKEND_QUALCOMM_NPU to true
-                DeviceNpu.MediaTek, DeviceNpu.GoogleTensor -> Waifu2x.PROCESSING_BACKEND_LITERT_NPU to true
+                DeviceNpu.MediaTek, DeviceNpu.GoogleTensor, DeviceNpu.Exynos -> Waifu2x.PROCESSING_BACKEND_LITERT_NPU to true
                 DeviceNpu.None -> null to false
             }
             ProcessingBackend.QUALCOMM -> (Waifu2x.PROCESSING_BACKEND_QUALCOMM_NPU.takeIf { npu is DeviceNpu.Qualcomm }) to true
             ProcessingBackend.MEDIATEK -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.MediaTek }) to true
             ProcessingBackend.GOOGLE_TENSOR -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.GoogleTensor }) to true
+            ProcessingBackend.EXYNOS -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.Exynos }) to true
         }
         val modelName = NpuModels.modelName(config)
         val failureKey = "$nativeBackend|$modelName"

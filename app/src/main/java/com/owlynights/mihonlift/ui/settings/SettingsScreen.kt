@@ -131,6 +131,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     ProcessingBackend.QUALCOMM -> npu is DeviceNpu.Qualcomm || s.backend == it
                     ProcessingBackend.MEDIATEK -> npu == DeviceNpu.MediaTek || s.backend == it
                     ProcessingBackend.GOOGLE_TENSOR -> npu == DeviceNpu.GoogleTensor || s.backend == it
+                    ProcessingBackend.EXYNOS -> npu == DeviceNpu.Exynos || s.backend == it
                     else -> true
                 }
             }

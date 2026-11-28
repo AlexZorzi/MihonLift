@@ -19,3 +19,9 @@ local.properties
 
 # Local notes
 /plan.txt
+
+# Samsung Exynos AI LiteCore SDK (confidential under its license): keep the download and the extracted copy out of git
+/exynos-ai-litecore-*.tar.gz
+/third_party/exynos-ai-litecore-*
+# LiteRT Samsung adapters built locally against that SDK's headers
+/third_party/litert-samsung-*

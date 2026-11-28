@@ -170,6 +170,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         if (npu is DeviceNpu.Qualcomm) add(TestProcessor.Backend(ProcessingBackend.QUALCOMM, npu.label))
         if (npu == DeviceNpu.MediaTek) add(TestProcessor.Backend(ProcessingBackend.MEDIATEK, ProcessingBackend.MEDIATEK.label))
         if (npu == DeviceNpu.GoogleTensor) add(TestProcessor.Backend(ProcessingBackend.GOOGLE_TENSOR, ProcessingBackend.GOOGLE_TENSOR.label))
+        if (npu == DeviceNpu.Exynos) add(TestProcessor.Backend(ProcessingBackend.EXYNOS, ProcessingBackend.EXYNOS.label))
         if (BuildConfig.DEBUG) add(TestProcessor.LiteRtCpu)
     }
     val backend = (processor as? TestProcessor.Backend)?.backend

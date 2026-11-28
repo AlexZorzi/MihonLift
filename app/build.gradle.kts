@@ -25,6 +25,26 @@ val stageQnnDlcRuntime = qnnSdkDir?.let { sdk ->
     }
 }
 
+// Samsung Exynos 2500 / 2600 NPU: the AI LiteCore SDK (confidential, not in git) plus the LiteRT
+// Samsung compiler plugin and dispatch library, which Google doesn't publish: build them from the
+// LiteRT source tag matching libs.versions.litert into third_party/litert-samsung-<version>/arm64-v8a.
+// Without both, the app builds without Exynos NPU support.
+val exynosSdk = rootProject.file("third_party").listFiles { f -> f.name.startsWith("exynos-ai-litecore-") }
+    ?.maxByOrNull { it.name }?.resolve("lib/arm64-v8a")?.takeIf { it.resolve("libgraph_wrapper.so").isFile }
+val litertSamsung = rootProject.file("third_party/litert-samsung-${libs.versions.litert.get()}/arm64-v8a")
+    .takeIf { it.resolve("libLiteRtDispatch_Samsung.so").isFile && it.resolve("libLiteRtCompilerPlugin_Samsung.so").isFile }
+val exynosJniLibsDir = layout.buildDirectory.dir("generated/exynosJniLibs")
+val stageExynosRuntime = if (exynosSdk != null && litertSamsung != null) {
+    tasks.register<Sync>("stageExynosRuntime") {
+        // The plugin dlopens libgraph_wrapper / libgraphgen_api by name, so the SDK ships beside it.
+        from(exynosSdk) { include("*.so") }
+        from(litertSamsung) { include("*.so") }
+        into(exynosJniLibsDir.map { it.dir("arm64-v8a") })
+    }
+} else {
+    null
+}
+
 android {
     namespace = "com.owlynights.mihonlift"
     compileSdk {
@@ -57,6 +77,7 @@ android {
     sourceSets {
         getByName("main") {
             if (stageQnnDlcRuntime != null) jniLibs.directories.add(qnnJniLibsDir.get().asFile.path)
+            if (stageExynosRuntime != null) jniLibs.directories.add(exynosJniLibsDir.get().asFile.path)
         }
     }
 
@@ -106,7 +127,7 @@ android {
     }
 }
 
-stageQnnDlcRuntime?.let { stage ->
+listOfNotNull(stageQnnDlcRuntime, stageExynosRuntime).forEach { stage ->
     tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }
         .configureEach { dependsOn(stage) }
 }
