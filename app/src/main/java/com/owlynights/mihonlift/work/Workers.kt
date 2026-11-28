@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.PowerManager
+import android.provider.MediaStore
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.Constraints
@@ -95,6 +96,37 @@ object WorkScheduler {
         val req = OneTimeWorkRequestBuilder<ScanWorker>().build()
         WorkManager.getInstance(context).enqueueUniqueWork(SCAN_ONCE, ExistingWorkPolicy.KEEP, req)
     }
+
+    private const val WATCH_DOWNLOADS = "watch-downloads"
+
+    /**
+     * Runs [DownloadWatchWorker] when files change in shared storage, so a chapter Mihon just
+     * downloaded is found within a minute instead of at the next hourly scan. Android's media index
+     * sees every file written under the Mihon folder (even below .nomedia), and JobScheduler fires
+     * the trigger with the app closed. Content triggers fire once: the worker re-arms it.
+     */
+    fun watchDownloads(context: Context, afterCurrent: Boolean = false) {
+        val req = OneTimeWorkRequestBuilder<DownloadWatchWorker>()
+            .setConstraints(
+                Constraints.Builder()
+                    .addContentUriTrigger(MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL), true)
+                    // Batch a burst of page writes into one scan.
+                    .setTriggerContentUpdateDelay(20, TimeUnit.SECONDS)
+                    .setTriggerContentMaxDelay(90, TimeUnit.SECONDS)
+                    .build(),
+            )
+            .build()
+        // From inside the running watcher, queue the next one behind it (KEEP would see itself).
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            WATCH_DOWNLOADS,
+            if (afterCurrent) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
+            req,
+        )
+    }
+
+    fun stopWatchingDownloads(context: Context) {
+        WorkManager.getInstance(context).cancelUniqueWork(WATCH_DOWNLOADS)
+    }
 }
 
 object Notifications {
@@ -102,6 +134,7 @@ object Notifications {
     const val CHANNEL_DONE = "upscale_done"
     const val ID_PROGRESS = 1001
     const val ID_DONE = 1002
+    const val ID_QUEUED = 1003
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -138,6 +171,7 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (cause != null) UpscaleEngine.abort()
         }
         dao.resetRunning()
+        runCatching { applicationContext.getSystemService(NotificationManager::class.java).cancel(Notifications.ID_QUEUED) }
         trySetForeground(buildNotification("Starting…", null, 0, 0))
 
         var chaptersDone = 0
@@ -303,6 +337,8 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         } finally {
             container.updateProgress { UpscaleProgress0 }
             UpscaleEngine.release()
+            // Posted by notify() too (when Android refused a foreground start), so not removed by WorkManager.
+            runCatching { applicationContext.getSystemService(NotificationManager::class.java).cancel(Notifications.ID_PROGRESS) }
         }
         if (chaptersDone > 0) notifyFinished(chaptersDone, pagesThisRun)
         return Result.success()
@@ -392,6 +428,48 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 }
 
 /** Periodic scan: finds new / changed / deleted chapters and, if enabled, queues new downloads. */
+/** Fired by [WorkScheduler.watchDownloads]: scans, so auto-upscale picks up new downloads, then re-arms. */
+class DownloadWatchWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result {
+        val container = (applicationContext as MihonLiftApp).container
+        val s = container.settings.current()
+        if (s.treeUri == null || !s.autoUpscaleNewDownloads) return Result.success()
+        try {
+            val r = container.scanNow()
+            if (r != null && r.autoQueued > 0) {
+                // Let WorkManager start the worker if its constraints already hold, then ask it.
+                delay(5_000)
+                val running = WorkScheduler.observeUpscale(applicationContext).first().any { it.state == WorkInfo.State.RUNNING }
+                if (!running) notifyQueued(r.autoQueued, s)
+            }
+        } finally {
+            WorkScheduler.watchDownloads(applicationContext, afterCurrent = true)
+        }
+        return Result.success()
+    }
+
+    /** New chapters were queued but the worker is waiting for its constraints: say so. Cleared when it starts. */
+    private fun notifyQueued(count: Int, s: AppSettings) {
+        val waitingFor = when {
+            s.requireCharging -> "when the phone is charging"
+            s.requireDeviceIdle -> "when the phone is idle"
+            s.requireBatteryNotLow -> "when the battery isn't low"
+            else -> "shortly"
+        }
+        val n = NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_DONE)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (count == 1) "New chapter queued" else "$count new chapters queued")
+            .setContentText("Upscaling starts $waitingFor")
+            .setContentIntent(Notifications.contentIntent(applicationContext))
+            .setAutoCancel(true)
+            .build()
+        try {
+            applicationContext.getSystemService(NotificationManager::class.java).notify(Notifications.ID_QUEUED, n)
+        } catch (_: SecurityException) {
+        }
+    }
+}
+
 class ScanWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
         val container = (applicationContext as MihonLiftApp).container

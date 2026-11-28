@@ -33,6 +33,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,11 +75,18 @@ private fun decodeForDisplay(bytes: ByteArray?, maxWidth: Int = 2400): Loaded {
 
 @Composable
 fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) {
-    val chapter by produceState<com.owlynights.mihonlift.data.ChapterEntity?>(null, relPath) { value = container.db.chapters().get(relPath) }
-    val preview by produceState<ChapterIo.Preview?>(null, chapter) {
+    val chapter by remember(relPath) { container.db.chapters().observe(relPath) }
+        .collectAsStateWithLifecycle(initialValue = null)
+    // Reopen when the chapter changes on disk (an upscale finished, a restore, a re-download), not on
+    // every progress update of the row.
+    val previewKey = chapter?.let { Triple(it.relPath, it.status, it.fingerprint) }
+    val preview by produceState<ChapterIo.Preview?>(null, previewKey) {
         val ch = chapter ?: return@produceState
         value = withContext(Dispatchers.IO) { runCatching { container.chapterIo()?.openPreview(ch) }.getOrNull() }
     }
+    // While this chapter is being upscaled, reload the visible page each time a page finishes.
+    val progress by container.progress.collectAsStateWithLifecycle()
+    val tick = if (progress.chapterPath == relPath) progress.pagesThisRun else -1
     // Capture the instance: reading `preview` inside onDispose would see the *new* value and close
     // the preview that was just opened (CBZ zips closed, temp copies deleted, every page blank).
     DisposableEffect(preview) {
@@ -118,9 +126,10 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
                 chapter == null || p == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
                 pages.isEmpty() -> Text("No pages", Modifier.align(Alignment.Center))
                 else -> HorizontalPager(state = pager, beyondViewportPageCount = 0, modifier = Modifier.fillMaxSize()) { index ->
-                    val original by produceState<Loaded?>(null, index) { value = withContext(Dispatchers.IO) { decodeForDisplay(p.original(index)) } }
-                    val current by produceState<Loaded?>(null, index) { value = withContext(Dispatchers.IO) { decodeForDisplay(p.current(index)) } }
-                    ComparePage(original, current, showOriginal, onToggle = { showOriginal = !showOriginal })
+                    val original by produceState<Loaded?>(null, p, index) { value = withContext(Dispatchers.IO) { decodeForDisplay(p.original(index)) } }
+                    val current by produceState<Loaded?>(null, p, index, tick) { value = withContext(Dispatchers.IO) { decodeForDisplay(p.current(index)) } }
+                    val pending by produceState(false, p, index, tick) { value = withContext(Dispatchers.IO) { p.pending(index) } }
+                    ComparePage(original, current, showOriginal, pending, onToggle = { showOriginal = !showOriginal })
                 }
             }
         }
@@ -128,7 +137,7 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
 }
 
 @Composable
-private fun ComparePage(original: Loaded?, current: Loaded?, showOriginal: Boolean, onToggle: () -> Unit) {
+private fun ComparePage(original: Loaded?, current: Loaded?, showOriginal: Boolean, pending: Boolean, onToggle: () -> Unit) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val state = rememberTransformableState { zoom, pan, _ ->
@@ -144,7 +153,7 @@ private fun ComparePage(original: Loaded?, current: Loaded?, showOriginal: Boole
                 else -> "${l.width}×${l.height} · ${formatBytes(l.bytes.toLong())}"
             }
             val o = describe(original)
-            val c = describe(current)
+            val c = if (pending) "not upscaled yet" else describe(current)
             Text("$o  →  $c", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(

@@ -34,6 +34,7 @@ import com.owlynights.mihonlift.AppContainer
 import com.owlynights.mihonlift.data.AppSettings
 import com.owlynights.mihonlift.ui.components.SwitchPreference
 import com.owlynights.mihonlift.ui.components.TextPreference
+import com.owlynights.mihonlift.ui.components.rememberNotificationPermissionRequest
 import kotlinx.coroutines.launch
 
 @Composable
@@ -48,6 +49,7 @@ fun MoreScreen(
 ) {
     val scope = rememberCoroutineScope()
     val s by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
+    val askNotifications = rememberNotificationPermissionRequest()
     Column(modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).verticalScroll(rememberScrollState())) {
         Box(Modifier.fillMaxWidth().padding(vertical = 40.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -58,10 +60,13 @@ fun MoreScreen(
         HorizontalDivider()
         SwitchPreference(
             title = "Auto-upscale new downloads",
-            subtitle = "Queue chapters as soon as Mihon finishes downloading them",
+            subtitle = "Queue chapters as soon as Mihon finishes downloading them, with progress in a notification",
             checked = s.autoUpscaleNewDownloads,
             icon = Icons.Outlined.Sync,
-        ) { v -> scope.launch { container.settings.setAutoUpscale(v) } }
+        ) { v ->
+            if (v) askNotifications()
+            scope.launch { container.settings.setAutoUpscale(v) }
+        }
         HorizontalDivider()
         TextPreference("Upscale queue", icon = Icons.Outlined.Upload, onClick = onQueue)
         TextPreference("Storage & backups", icon = Icons.Outlined.Storage, onClick = onStorage)

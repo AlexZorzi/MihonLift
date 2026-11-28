@@ -257,7 +257,9 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             ) { scope.launch { repo.setBackupRetentionDays(it) } }
 
             PreferenceHeader("Background")
+            val askNotifications = com.owlynights.mihonlift.ui.components.rememberNotificationPermissionRequest()
             SwitchPreference("Auto-upscale new downloads", checked = s.autoUpscaleNewDownloads, icon = Icons.Outlined.Sync) {
+                if (it) askNotifications()
                 scope.launch { repo.setAutoUpscale(it) }
             }
             SwitchPreference("Only while charging", checked = s.requireCharging, icon = Icons.Outlined.BatteryChargingFull) {

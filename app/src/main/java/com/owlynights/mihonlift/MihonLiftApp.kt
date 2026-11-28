@@ -26,5 +26,11 @@ class MihonLiftApp : Application() {
                 Analytics.setEnabled(this@MihonLiftApp, it)
             }
         }
+        // Watch for new Mihon downloads only while auto-upscale is on.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            container.settings.settings.map { it.autoUpscaleNewDownloads && it.treeUri != null }.distinctUntilChanged().collect { on ->
+                if (on) WorkScheduler.watchDownloads(this@MihonLiftApp) else WorkScheduler.stopWatchingDownloads(this@MihonLiftApp)
+            }
+        }
     }
 }

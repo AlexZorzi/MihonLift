@@ -109,6 +109,15 @@ class ChapterIo(
     }
 
     private suspend fun upscaleFolder(ch: ChapterEntity, s: AppSettings, ctl: ProcessControl): ChapterOutcome {
+        inProgressFolders += ch.relPath
+        try {
+            return upscaleFolderInner(ch, s, ctl)
+        } finally {
+            inProgressFolders -= ch.relPath
+        }
+    }
+
+    private suspend fun upscaleFolderInner(ch: ChapterEntity, s: AppSettings, ctl: ProcessControl): ChapterOutcome {
         val dir = tree.stat(ch.documentId)?.takeIf { it.isDirectory } ?: return ChapterOutcome.Gone("Chapter folder is gone")
         val hash = s.configHash
         val live = listPages(dir.documentId)
@@ -371,6 +380,9 @@ class ChapterIo(
             deleteRecursively()
             mkdirs()
         }
+        val pagesDir = File(work, "pages").apply { mkdirs() }
+        val finishedPages = java.util.concurrent.ConcurrentHashMap<String, File>()
+        inProgressCbz[ch.relPath] = finishedPages
         val keep = originalsDir(ch.relPath)
         val keptOriginal = File(keep, "original.cbz")
         val keptOk = File(keep, "original.ok")
@@ -449,10 +461,14 @@ class ChapterIo(
                                 var outName = dirPrefix + r.outputName
                                 if (outName != e.name && outName in usedNames) outName = e.name
                                 usedNames += outName
-                                val data = r.file.readBytes()
+                                // Kept until the chapter is written, for the preview.
+                                val page = File(pagesDir, "${processed}_${r.outputName}")
+                                if (!r.file.renameTo(page)) r.file.copyTo(page, overwrite = true)
+                                val data = page.readBytes()
                                 putStored(zos, outName, data, e.time)
                                 after += data.size
                                 done++
+                                finishedPages[e.name] = page
                                 ctl.onPageFinished(r.millis)
                                 r.file.delete()
                             }
@@ -524,6 +540,7 @@ class ChapterIo(
             val newDoc = tree.stat(doc.documentId) ?: doc
             return ChapterOutcome.Done(done, skipped, failed, before, after, cbzFingerprint(newDoc), hasBackup, lastError)
         } finally {
+            inProgressCbz.remove(ch.relPath)
             work.deleteRecursively()
         }
     }
@@ -646,12 +663,16 @@ class ChapterIo(
     /** Before / after pages of a chapter, for the compare screen. */
     inner class Preview(
         val pages: List<String>,
-        private val loadOriginal: (Int) -> ByteArray?,
-        private val loadCurrent: (Int) -> ByteArray?,
+        private val loadOriginal: suspend (Int) -> ByteArray?,
+        private val loadCurrent: suspend (Int) -> ByteArray?,
+        private val loadPending: suspend (Int) -> Boolean,
         private val onClose: () -> Unit,
     ) : AutoCloseable {
-        fun original(i: Int): ByteArray? = runCatching { loadOriginal(i) }.getOrNull()
-        fun current(i: Int): ByteArray? = runCatching { loadCurrent(i) }.getOrNull()
+        suspend fun original(i: Int): ByteArray? = runCatching { loadOriginal(i) }.getOrNull()
+        suspend fun current(i: Int): ByteArray? = runCatching { loadCurrent(i) }.getOrNull()
+
+        /** The chapter is being upscaled and this page isn't done yet: "current" is still the original. */
+        suspend fun pending(i: Int): Boolean = runCatching { loadPending(i) }.getOrDefault(false)
         override fun close() = onClose()
     }
 
@@ -676,9 +697,14 @@ class ChapterIo(
                     }
                 },
                 loadCurrent = { i ->
+                    // Looked up now, not at open: a page upscaled since may have a new name (.avif -> .webp).
                     val n = names[i]
-                    val liveName = rows[n]?.liveName ?: n
-                    liveByName[liveName]?.let { f -> tree.openInput(f.documentId).use { it.readBytes() } }
+                    val liveName = pageDao.forChapter(ch.relPath).firstOrNull { it.origName == n }?.liveName ?: n
+                    tree.child(ch.documentId, liveName)?.let { f -> tree.openInput(f.documentId).use { it.readBytes() } }
+                },
+                loadPending = { i ->
+                    ch.relPath in inProgressFolders &&
+                        pageDao.forChapter(ch.relPath).firstOrNull { it.origName == names[i] }?.state != PageState.DONE
                 },
                 onClose = {},
             )
@@ -706,10 +732,13 @@ class ChapterIo(
                 pages = names,
                 loadOriginal = { i -> (origZip ?: liveZip).let { z -> z.getInputStream(z.getEntry(names[i])).use { it.readBytes() } } },
                 loadCurrent = { i ->
-                    liveByBase[names[i].substringBeforeLast('.')]?.let { n ->
-                        liveZip.getInputStream(liveZip.getEntry(n)).use { it.readBytes() }
-                    }
+                    // Being upscaled: finished pages are in the work dir until the .cbz is replaced.
+                    inProgressCbz[ch.relPath]?.get(names[i])?.let { f -> runCatching { f.readBytes() }.getOrNull() }
+                        ?: liveByBase[names[i].substringBeforeLast('.')]?.let { n ->
+                            liveZip.getInputStream(liveZip.getEntry(n)).use { it.readBytes() }
+                        }
                 },
+                loadPending = { i -> inProgressCbz[ch.relPath]?.let { !it.containsKey(names[i]) } ?: false },
                 onClose = {
                     runCatching { liveZip.close() }
                     runCatching { origZip?.close() }
@@ -751,6 +780,15 @@ class ChapterIo(
 
     companion object {
         private const val TAG = "ChapterIo"
+
+        /**
+         * CBZ chapters being upscaled: relPath -> (original entry name -> finished page in the work
+         * dir). The live .cbz is only replaced at the end, so the preview reads finished pages here.
+         */
+        private val inProgressCbz = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, File>>()
+
+        /** Folder chapters being upscaled (their pages are written in place as they finish). */
+        private val inProgressFolders = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         const val LOC_BACKUP = "backup"
         const val LOC_CACHE = "cache"
         const val LOC_NONE = "none"

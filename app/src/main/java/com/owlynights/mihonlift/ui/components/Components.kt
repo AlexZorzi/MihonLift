@@ -285,3 +285,22 @@ fun formatBytes(bytes: Long): String = when {
     bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(bytes / 1024.0 / 1024.0)
     else -> "%.2f GB".format(bytes / 1024.0 / 1024.0 / 1024.0)
 }
+
+/**
+ * Returns an action that asks for the notification permission (Android 13+) unless it is already
+ * granted. Used when the user turns on background work, which reports progress in a notification.
+ */
+@androidx.compose.runtime.Composable
+fun rememberNotificationPermissionRequest(): () -> Unit {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { }
+    return {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+}

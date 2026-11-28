@@ -145,8 +145,9 @@ class LibraryScanner(private val db: AppDatabase) {
                     seenAt = now,
                 )
             }
+            // No settle check here: the worker waits SETTLE_MILLIS (with "Start now") before touching it.
             if (settings.autoUpscaleNewDownloads && e.status == ChapterStatus.NEW &&
-                !settings.isExcluded(e.source, e.mangaKey) && now - e.lastModified > SETTLE_MILLIS
+                !settings.isExcluded(e.source, e.mangaKey)
             ) {
                 e = e.copy(status = ChapterStatus.PENDING, queuedAt = now)
                 autoQueued++
