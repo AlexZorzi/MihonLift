@@ -90,6 +90,9 @@ object ImageFiles {
 data class OutputFormat(val name: String, val format: Bitmap.CompressFormat, val maxDimension: Int) {
     val extension: String get() = ImageFiles.extension(name)
 
+    /** JPEG with a .jpg name: for pages taller than WebP allows (16383 px). */
+    fun asJpeg(): OutputFormat = OutputFormat("${name.substringBeforeLast('.', name)}.jpg", Bitmap.CompressFormat.JPEG, JPEG_MAX)
+
     companion object {
         private const val WEBP_MAX = 16383
         private const val JPEG_MAX = 65500

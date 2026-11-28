@@ -53,11 +53,12 @@ class PageUpscaler(private val context: Context) {
         val format = OutputFormat.forPage(name, sniffed, settings.convertPngToWebp)
             ?: return PageResult.Skipped(if (sniffed == "gif" || ImageFiles.extension(name) == "gif") "GIF (animated) kept as is" else "Unknown image format")
 
-        val cfg = settings.engineConfig
-        val scale = cfg.effectiveScale
+        // Color is only known after decoding: size checks use the larger scale of the two models.
+        val scale = max(settings.engineConfigFor(false).effectiveScale, settings.engineConfigFor(true).effectiveScale)
 
         var srcW = 0
         var srcH = 0
+        var fmt = format
         val decoded: Bitmap = try {
             ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
                 srcW = info.size.width
@@ -67,17 +68,30 @@ class PageUpscaler(private val context: Context) {
                 }
                 val procW = processedWidth(srcW, settings)
                 val procH = (srcH.toLong() * procW / srcW).toInt()
-                val need = 4L * (srcW.toLong() * srcH + procW.toLong() * procH * (1 + scale * scale))
-                if (need > memoryBudgetBytes) {
-                    throw SkipDecode("Too large (${srcW}x$srcH)")
-                }
                 if (info.isAnimated) throw SkipDecode("Animated image kept as is")
-                // Tall webtoon strips etc.: if the output caps would bring it back to (or below) the
-                // source size, don't spend GPU time on it.
                 val outW = procW * scale
                 val outH = procH * scale
-                if ((outW * outputRatio(outW, outH, settings, format.maxDimension)).toInt() <= srcW) {
+                // Taller than WebP can store: write JPEG instead of shrinking it back down.
+                if (fmt.maxDimension < JPEG_LIMIT && outH * outputRatio(outW, outH, settings, Int.MAX_VALUE) > fmt.maxDimension) {
+                    fmt = fmt.asJpeg()
+                }
+                // If the output caps would still bring it back to (or below) the source size, don't
+                // spend GPU time on it.
+                val ratio = outputRatio(outW, outH, settings, fmt.maxDimension)
+                if ((outW * ratio).toInt() <= srcW) {
                     throw SkipDecode("Too tall to enlarge (${srcW}x$srcH)")
+                }
+                // Tall pages go through the engine in slices (see upscaleSliced), so only the input,
+                // the final output and one slice are in memory at once.
+                val finalPixels = (outW * ratio).toLong() * (outH * ratio).toLong()
+                val need = if (procH > SLICE_MIN_HEIGHT) {
+                    4L * (srcW.toLong() * srcH + procW.toLong() * procH + finalPixels +
+                        procW.toLong() * (SLICE_HEIGHT + 2 * SLICE_OVERLAP) * (1 + scale * scale))
+                } else {
+                    4L * (srcW.toLong() * srcH + procW.toLong() * procH * (1 + scale * scale))
+                }
+                if (need > memoryBudgetBytes) {
+                    throw SkipDecode("Too large (${srcW}x$srcH)")
                 }
                 decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                 decoder.setUnpremultipliedRequired(false)
@@ -93,6 +107,10 @@ class PageUpscaler(private val context: Context) {
         var input = decoded
         var output: Bitmap? = null
         try {
+            val color = settings.colorModel != null && isColorPage(input)
+            val cfg = settings.engineConfigFor(color)
+            if (color) Log.d(TAG, "$name: color page, using ${cfg.model.label}")
+
             if (input.config != Bitmap.Config.ARGB_8888) {
                 val copy = input.copy(Bitmap.Config.ARGB_8888, false)
                 input.recycle()
@@ -112,10 +130,17 @@ class PageUpscaler(private val context: Context) {
             }
 
             if (isAborted()) return PageResult.Aborted
+            val sliced = input.height > SLICE_MIN_HEIGHT
             val upscaled = UpscaleEngine.exclusive {
                 if (!UpscaleEngine.init(context, cfg)) return@exclusive null to "init"
                 if (isAborted()) return@exclusive null to "abort"
-                UpscaleEngine.upscale(input) to null
+                if (sliced) {
+                    val s = cfg.effectiveScale
+                    val ratio = outputRatio(input.width * s, input.height * s, settings, fmt.maxDimension)
+                    upscaleSliced(input, s, ratio, isAborted) to null
+                } else {
+                    UpscaleEngine.upscale(input) to null
+                }
             }
             when (upscaled.second) {
                 "init" -> return PageResult.Failed("Could not initialize ${cfg.model.label}", engineFailure = true)
@@ -127,8 +152,9 @@ class PageUpscaler(private val context: Context) {
             }
             input.recycle()
 
-            // --- Output cap ---
-            val ratio = outputRatio(output.width, output.height, settings, format.maxDimension)
+            if (sliced) Log.d(TAG, "$name: ${input.width}x${input.height} upscaled in slices to ${output.width}x${output.height} (${fmt.name})")
+            // --- Output cap (sliced output is already at its final size) ---
+            val ratio = outputRatio(output.width, output.height, settings, fmt.maxDimension)
             if (ratio < 1.0) {
                 val w = max(1, (output.width * ratio).toInt())
                 val h = max(1, (output.height * ratio).toInt())
@@ -143,9 +169,9 @@ class PageUpscaler(private val context: Context) {
             }
 
             // --- Encode into the app cache ---
-            val out = File.createTempFile("page", ".${format.extension}", workDir)
+            val out = File.createTempFile("page", ".${fmt.extension}", workDir)
             val ok = out.outputStream().buffered().use { stream ->
-                output.compress(format.format, settings.quality.coerceIn(1, 100), stream)
+                output.compress(fmt.format, settings.quality.coerceIn(1, 100), stream)
             }
             if (!ok || out.length() == 0L) {
                 out.delete()
@@ -153,7 +179,7 @@ class PageUpscaler(private val context: Context) {
             }
             return PageResult.Upscaled(
                 file = out,
-                outputName = format.name,
+                outputName = fmt.name,
                 srcWidth = srcW,
                 srcHeight = srcH,
                 width = output.width,
@@ -187,7 +213,93 @@ class PageUpscaler(private val context: Context) {
         return if ((w * r).roundToInt() >= w) 1.0 else r
     }
 
+    /**
+     * Upscales a tall page in horizontal slices of [SLICE_HEIGHT] input rows, each with
+     * [SLICE_OVERLAP] extra rows above and below so the model sees the context at the cut, and draws
+     * the middle of every upscaled slice straight into an output already scaled by [ratio].
+     * Returns null on failure or abort. Call inside [UpscaleEngine.exclusive] after init.
+     */
+    private fun upscaleSliced(input: Bitmap, scale: Int, ratio: Double, isAborted: () -> Boolean): Bitmap? {
+        val f = scale * ratio
+        val outW = max(1, (input.width * f).toInt())
+        val outH = max(1, (input.height * f).toInt())
+        val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = android.graphics.Canvas(output)
+        val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        var y0 = 0
+        while (y0 < input.height) {
+            if (isAborted()) {
+                output.recycle()
+                return null
+            }
+            val y1 = min(input.height, y0 + SLICE_HEIGHT)
+            val top = max(0, y0 - SLICE_OVERLAP)
+            val bottom = min(input.height, y1 + SLICE_OVERLAP)
+            val slice = Bitmap.createBitmap(input, 0, top, input.width, bottom - top)
+            val up = UpscaleEngine.upscale(slice)
+            if (slice !== input) slice.recycle()
+            if (up == null) {
+                output.recycle()
+                return null
+            }
+            // Rows y0 until y1 of the input, inside the upscaled slice and in the output.
+            val src = android.graphics.Rect(0, (y0 - top) * scale, up.width, (y1 - top) * scale)
+            val dst = android.graphics.Rect(0, (y0 * f).roundToInt(), outW, min(outH, (y1 * f).roundToInt()))
+            canvas.drawBitmap(up, src, dst, paint)
+            up.recycle()
+            y0 = y1
+        }
+        return output
+    }
+
+    /** Samples about 4,000 pixels on a grid (any bitmap config). */
+    private fun isColorPage(b: Bitmap): Boolean {
+        val step = max(1, sqrt(b.width.toDouble() * b.height / 4096.0).toInt())
+        val row = IntArray(b.width)
+        val samples = ArrayList<Int>(4600)
+        var y = step / 2
+        while (y < b.height) {
+            b.getPixels(row, 0, b.width, 0, y, b.width, 1)
+            var x = step / 2
+            while (x < b.width) {
+                samples += row[x]
+                x += step
+            }
+            y += step
+        }
+        return isColorful(samples.toIntArray())
+    }
+
     companion object {
         private const val TAG = "PageUpscaler"
+
+        /**
+         * True when enough sampled ARGB pixels are clearly colored. Gray pixels have equal channels;
+         * yellowed paper or a sepia tint stays under [CHROMA]; a few colored spots stay under [SHARE].
+         */
+        fun isColorful(pixels: IntArray): Boolean {
+            if (pixels.isEmpty()) return false
+            var colored = 0
+            for (c in pixels) {
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val bl = c and 0xFF
+                if (maxOf(r, g, bl) - minOf(r, g, bl) > CHROMA) colored++
+            }
+            return colored * 100 >= pixels.size * SHARE
+        }
+
+        private const val CHROMA = 48
+        private const val SHARE = 4
+
+        /** Pages taller than this (input px, after the prescale) are upscaled in slices. */
+        private const val SLICE_MIN_HEIGHT = 4096
+        private const val SLICE_HEIGHT = 2048
+
+        /** Context rows above / below each slice; more than any model's tile padding (≤ 32). */
+        private const val SLICE_OVERLAP = 32
+
+        /** Largest dimension the JPEG encoder takes; anything below it is a WebP limit. */
+        private const val JPEG_LIMIT = 65500
     }
 }

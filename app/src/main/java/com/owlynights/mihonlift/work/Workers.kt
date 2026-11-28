@@ -165,6 +165,7 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     private val dao = container.db.chapters()
     private val power = context.getSystemService(PowerManager::class.java)
     private var lastNotify = 0L
+    private var lastNotifiedPage = -1
 
     override suspend fun doWork(): Result {
         currentCoroutineContext().job.invokeOnCompletion { cause ->
@@ -266,7 +267,9 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
                     override fun onPage(index: Int, total: Int, name: String) {
                         container.updateProgress { it.copy(page = index, pageTotal = total, pageName = name) }
-                        notify(chapter, null)
+                        // Pages reused from a stopped run pass in a burst: don't let the 1 s throttle
+                        // leave the notification on the first of them.
+                        if (notify(chapter, null, force = index == 0 || index - lastNotifiedPage > 1)) lastNotifiedPage = index
                     }
 
                     override fun onPageFinished(millis: Long) {
@@ -346,14 +349,22 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     private fun isHot(): Boolean = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
 
+    /** True once Android accepted the foreground service; progress then goes through WorkManager. */
+    private var isForeground = false
+
+    private fun foregroundInfo(n: android.app.Notification): ForegroundInfo {
+        val type = if (Build.VERSION.SDK_INT >= 35) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        }
+        return ForegroundInfo(Notifications.ID_PROGRESS, n, type)
+    }
+
     private suspend fun trySetForeground(n: android.app.Notification) {
         try {
-            val type = if (Build.VERSION.SDK_INT >= 35) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-            }
-            setForeground(ForegroundInfo(Notifications.ID_PROGRESS, n, type))
+            setForeground(foregroundInfo(n))
+            isForeground = true
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -362,9 +373,10 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
     }
 
-    private fun notify(chapter: ChapterEntity, paused: String?, force: Boolean = false) {
+    /** Returns false when skipped by the 1 s throttle. */
+    private fun notify(chapter: ChapterEntity, paused: String?, force: Boolean = false): Boolean {
         val now = System.currentTimeMillis()
-        if (!force && now - lastNotify < 1000) return
+        if (!force && now - lastNotify < 1000) return false
         lastNotify = now
         val p = container.progress.value
         val n = buildNotification(
@@ -374,9 +386,16 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             total = p.pageTotal,
         )
         try {
-            applicationContext.getSystemService(NotificationManager::class.java).notify(Notifications.ID_PROGRESS, n)
-        } catch (_: SecurityException) {
+            if (isForeground) {
+                // Posting directly would race WorkManager's foreground service, which re-posts the
+                // notification it was given ("Starting…") and could hide progress for a whole page.
+                setForegroundAsync(foregroundInfo(n))
+            } else {
+                applicationContext.getSystemService(NotificationManager::class.java).notify(Notifications.ID_PROGRESS, n)
+            }
+        } catch (_: Exception) {
         }
+        return true
     }
 
     private fun buildNotification(title: String, text: String?, page: Int, total: Int): android.app.Notification {

@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AspectRatio
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.BatteryStd
 import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BlurOn
@@ -125,6 +126,15 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     icon = Icons.Outlined.BlurOn,
                 ) { scope.launch { repo.setNoise(it) } }
             }
+            ListPreference(
+                title = "Model for color pages",
+                value = s.colorModel,
+                entries = listOf<Pair<UpscaleModel?, String>>(null to "Same as above") +
+                    UpscaleModel.entries.filter { it != s.model }.map { it to it.label },
+                icon = Icons.Outlined.Palette,
+                subtitle = s.colorModel?.let { "${it.label} for pages in color (e.g. manhwa), ${s.model.label} for black and white" }
+                    ?: "Same as above. Pick another model for pages in color, e.g. Real-ESRGAN for manhwa",
+            ) { scope.launch { repo.setColorModel(it) } }
             val npu = deviceNpu
             val backendEntries = ProcessingBackend.entries.filter {
                 when (it) {
@@ -280,6 +290,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     constraintsChanged()
                 }
             }
+            UnrestrictedBackgroundPreference()
             Text(
                 "Upscaling pauses by itself when the phone gets too hot.",
                 style = MaterialTheme.typography.bodySmall,
@@ -334,4 +345,44 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { confirmNoBackups = false }) { Text("Cancel") } },
         )
     }
+}
+
+/**
+ * Battery optimization exemption. Without it Android refuses to start the upscale as a foreground
+ * service from the background (a new download, charging), so the run is limited to ~10-minute
+ * stretches and its notification can't be the system's ongoing work notification.
+ */
+@Composable
+private fun UnrestrictedBackgroundPreference() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val power = remember { context.getSystemService(android.os.PowerManager::class.java) }
+    var exempt by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }
+    // Re-read when coming back from the system prompt or settings.
+    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
+        exempt = power.isIgnoringBatteryOptimizations(context.packageName)
+        onPauseOrDispose { }
+    }
+    TextPreference(
+        title = "Unrestricted background",
+        subtitle = if (exempt) {
+            "On: background upscaling runs without interruptions"
+        } else {
+            "Off: Android may pause background upscaling every ~10 minutes. Tap to allow"
+        },
+        icon = Icons.Outlined.BatterySaver,
+        onClick = {
+            val intent = if (exempt) {
+                // Already allowed: open the system list so it can be turned off again.
+                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            } else {
+                android.content.Intent(
+                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    android.net.Uri.parse("package:${context.packageName}"),
+                )
+            }
+            runCatching { context.startActivity(intent) }.onFailure {
+                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+            }
+        },
+    )
 }

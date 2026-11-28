@@ -22,6 +22,8 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(na
 data class AppSettings(
     val treeUri: String? = null,
     val model: UpscaleModel = UpscaleModel.REAL_CUGAN_SE,
+    /** Model for pages detected as color (e.g. manhwa); null = [model] for every page. */
+    val colorModel: UpscaleModel? = null,
     val scale: Int = 2,
     val noise: Int = UpscaleModel.REAL_CUGAN_SE.defaultNoise,
     /** 0: FP16, 1: FP32, 3: BF16 */
@@ -58,6 +60,12 @@ data class AppSettings(
     val engineConfig: EngineConfig
         get() = EngineConfig(model, scale, noise, precision, tileSize, tileSleepMs, backend)
 
+    /** The engine config for one page: [colorModel] (at its default denoise) for color pages, when set. */
+    fun engineConfigFor(color: Boolean): EngineConfig {
+        val cm = colorModel?.takeIf { color && it != model } ?: return engineConfig
+        return EngineConfig(cm, cm.effectiveScale(scale), cm.defaultNoise, precision, tileSize, tileSleepMs, backend)
+    }
+
     /**
      * Hash of everything that affects the written output. Stored per chapter; a different value
      * marks the chapter "outdated". Performance knobs (tile size / sleep) are deliberately excluded.
@@ -77,7 +85,8 @@ data class AppSettings(
                 outputMaxMegapixels,
                 quality,
                 convertPngToWebp,
-            ).joinToString("|")
+                // Only when set, so adding the option didn't mark every finished chapter outdated.
+            ).plus(listOfNotNull(colorModel?.let { "color=${it.id}" })).joinToString("|")
             val digest = MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
             return digest.take(6).joinToString("") { "%02x".format(it) }
         }
@@ -86,7 +95,8 @@ data class AppSettings(
         get() {
             val cfg = engineConfig
             val noiseLabel = cfg.model.noiseLevels.firstOrNull { it.first == cfg.effectiveNoise }?.second
-            return listOfNotNull(cfg.model.label, "${cfg.effectiveScale}x", noiseLabel).joinToString(" · ")
+            return listOfNotNull(cfg.model.label, "${cfg.effectiveScale}x", noiseLabel, colorModel?.let { "color: ${it.label}" })
+                .joinToString(" · ")
         }
 
     fun isExcluded(source: String, mangaKey: String): Boolean = source in excludedSources || mangaKey in excludedManga
@@ -97,6 +107,7 @@ class SettingsRepository(private val context: Context) {
     private object Keys {
         val treeUri = stringPreferencesKey("tree_uri")
         val model = stringPreferencesKey("model")
+        val colorModel = stringPreferencesKey("color_model")
         val scale = intPreferencesKey("scale")
         val noise = intPreferencesKey("noise")
         val precision = intPreferencesKey("precision")
@@ -128,6 +139,7 @@ class SettingsRepository(private val context: Context) {
         AppSettings(
             treeUri = p[Keys.treeUri],
             model = model,
+            colorModel = p[Keys.colorModel]?.let { id -> UpscaleModel.entries.firstOrNull { it.id == id } },
             scale = p[Keys.scale] ?: d.scale,
             noise = p[Keys.noise] ?: model.defaultNoise,
             precision = p[Keys.precision] ?: d.precision,
@@ -163,6 +175,7 @@ class SettingsRepository(private val context: Context) {
         it[Keys.noise] = model.defaultNoise
         it[Keys.scale] = model.effectiveScale(it[Keys.scale] ?: 2)
     }
+    suspend fun setColorModel(m: UpscaleModel?) = edit { if (m == null) it.remove(Keys.colorModel) else it[Keys.colorModel] = m.id }
     suspend fun setScale(v: Int) = edit { it[Keys.scale] = v }
     suspend fun setNoise(v: Int) = edit { it[Keys.noise] = v }
     suspend fun setPrecision(v: Int) = edit { it[Keys.precision] = v }

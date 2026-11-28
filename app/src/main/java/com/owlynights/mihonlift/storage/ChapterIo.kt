@@ -380,7 +380,11 @@ class ChapterIo(
             deleteRecursively()
             mkdirs()
         }
-        val pagesDir = File(work, "pages").apply { mkdirs() }
+        // Finished pages outlive the run when it is stopped (Android ends background work after
+        // ~10 minutes): the next run reuses them instead of starting the chapter over.
+        val progress = CbzProgress(File(context.noBackupFilesDir, "cbz-progress/${key(ch.relPath)}"))
+        CbzProgress.deleteStale(File(context.noBackupFilesDir, "cbz-progress"))
+        var keepProgress = false
         val finishedPages = java.util.concurrent.ConcurrentHashMap<String, File>()
         inProgressCbz[ch.relPath] = finishedPages
         val keep = originalsDir(ch.relPath)
@@ -417,6 +421,11 @@ class ChapterIo(
                 originalIsSafe = true
             }
 
+            // Pages from a stopped run, if it worked on this exact archive with these settings.
+            val resumed = progress.open(sha256(src), s.configHash)
+            for ((name, page) in resumed) finishedPages[name] = page.file
+            if (resumed.isNotEmpty()) Log.i(TAG, "Resuming ${ch.relPath}: ${resumed.size} page(s) already done")
+
             val out = File(work, "out.cbz")
             var done = 0
             var skipped = 0
@@ -451,19 +460,34 @@ class ChapterIo(
                             continue
                         }
                         ctl.checkpoint()
-                        ctl.onPage(processed++, total, e.name)
+                        val index = processed++
                         before += bytes.size
+                        resumed[e.name]?.let { page ->
+                            val dirPrefix = e.name.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
+                            var outName = dirPrefix + page.outputName
+                            if (outName != e.name && outName in usedNames) outName = e.name
+                            usedNames += outName
+                            val data = page.file.readBytes()
+                            putStored(zos, outName, data, e.time)
+                            after += data.size
+                            done++
+                            continue
+                        }
+                        // Not for reused pages: the progress jumps straight to the first page left to do.
+                        ctl.onPage(index, total, e.name)
                         when (val r = upscaler.process(bytes, e.name.substringAfterLast('/'), s, ctl::isAborted)) {
-                            PageResult.Aborted -> return ChapterOutcome.Cancelled
+                            PageResult.Aborted -> {
+                                keepProgress = true
+                                return ChapterOutcome.Cancelled
+                            }
                             is PageResult.Upscaled -> {
                                 consecutiveEngineFailures = 0
                                 val dirPrefix = e.name.substringBeforeLast('/', "").let { if (it.isEmpty()) "" else "$it/" }
                                 var outName = dirPrefix + r.outputName
                                 if (outName != e.name && outName in usedNames) outName = e.name
                                 usedNames += outName
-                                // Kept until the chapter is written, for the preview.
-                                val page = File(pagesDir, "${processed}_${r.outputName}")
-                                if (!r.file.renameTo(page)) r.file.copyTo(page, overwrite = true)
+                                // Kept until the chapter is written: for the preview, and to resume a stopped run.
+                                val page = progress.add(e.name, r.outputName, r.file)
                                 val data = page.readBytes()
                                 putStored(zos, outName, data, e.time)
                                 after += data.size
@@ -539,9 +563,93 @@ class ChapterIo(
             if (!s.backups) keep.deleteRecursively()
             val newDoc = tree.stat(doc.documentId) ?: doc
             return ChapterOutcome.Done(done, skipped, failed, before, after, cbzFingerprint(newDoc), hasBackup, lastError)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            keepProgress = true
+            throw e
         } finally {
             inProgressCbz.remove(ch.relPath)
             work.deleteRecursively()
+            if (!keepProgress) progress.delete()
+        }
+    }
+
+    private fun sha256(file: File): String {
+        val md = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buf = ByteArray(1 shl 16)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) break
+                md.update(buf, 0, n)
+            }
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /**
+     * Upscaled pages of one CBZ chapter, kept across runs. index.json ties them to the source
+     * archive (SHA-256) and the settings (configHash); anything else starts over.
+     */
+    private class CbzProgress(private val dir: File) {
+        data class Page(val file: File, val outputName: String)
+
+        private val pagesDir = File(dir, "pages")
+        private val indexFile = File(dir, "index.json")
+        private var index = JSONObject()
+
+        /** Pages done by an earlier run for this source and config (entry name -> page); resets otherwise. */
+        fun open(sourceHash: String, configHash: String): Map<String, Page> {
+            val old = runCatching { JSONObject(indexFile.readText()) }.getOrNull()
+            val valid = old != null && old.optString("source") == sourceHash && old.optString("config") == configHash
+            if (!valid) {
+                dir.deleteRecursively()
+                index = JSONObject().put("source", sourceHash).put("config", configHash).put("pages", JSONObject())
+                pagesDir.mkdirs()
+                save()
+                return emptyMap()
+            }
+            index = old!!
+            pagesDir.mkdirs()
+            val pages = index.getJSONObject("pages")
+            return pages.keys().asSequence().mapNotNull { name ->
+                val p = pages.getJSONObject(name)
+                val f = File(pagesDir, p.getString("file"))
+                if (f.isFile && f.length() == p.optLong("size", -1)) name to Page(f, p.getString("name")) else null
+            }.toMap()
+        }
+
+        /** Moves the encoded page in and records it; returns the kept file. */
+        fun add(entryName: String, outputName: String, encoded: File): File {
+            val f = File(pagesDir, "${key(entryName)}_$outputName")
+            if (!encoded.renameTo(f)) {
+                encoded.copyTo(f, overwrite = true)
+                encoded.delete()
+            }
+            index.getJSONObject("pages").put(entryName, JSONObject().put("file", f.name).put("name", outputName).put("size", f.length()))
+            save()
+            return f
+        }
+
+        fun delete() {
+            dir.deleteRecursively()
+        }
+
+        private fun save() {
+            dir.mkdirs()
+            val tmp = File(dir, "index.json.tmp")
+            tmp.writeText(index.toString())
+            if (!tmp.renameTo(indexFile)) {
+                indexFile.delete()
+                tmp.renameTo(indexFile)
+            }
+        }
+
+        companion object {
+            /** Progress for chapters that were never resumed (dequeued, deleted, ...): drop after 14 days. */
+            fun deleteStale(root: File) {
+                val cutoff = System.currentTimeMillis() - 14L * 24 * 3600 * 1000
+                root.listFiles()?.filter { File(it, "index.json").lastModified() < cutoff }?.forEach { it.deleteRecursively() }
+            }
         }
     }
 
