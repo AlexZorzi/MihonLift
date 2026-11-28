@@ -27,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.DeveloperBoard
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Image
@@ -82,6 +83,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.transformable
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 
 /** Processor choices of the engine test: the real backends plus a debug-only LiteRT CPU run. */
 private sealed interface TestProcessor {
@@ -98,6 +106,12 @@ private sealed interface TestProcessor {
 private val precisionLabels = listOf(0 to "FP16 (fast)", 1 to "FP32 (exact, slower)", 3 to "BF16")
 
 private data class TestRun(val title: String, val detail: String, val ok: Boolean)
+
+/** One cell of the model comparison. */
+private data class ModelResult(val title: String, val detail: String, val bitmap: Bitmap?)
+
+/** Longest side of the center crop the comparison runs on (keeps 5 models x 4x within memory). */
+private const val COMPARE_CROP = 1024
 
 /**
  * Saves [bitmap] as a lossless PNG to Pictures/MihonLift through MediaStore (no permission needed
@@ -173,6 +187,10 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         deviceNpu = withContext(Dispatchers.IO) { UpscaleEngine.deviceNpu(context) }
     }
 
+    val comparison = remember { mutableStateListOf<ModelResult>() }
+    var compareStatus by remember { mutableStateOf<String?>(null) }
+    var cancelCompare by remember { mutableStateOf(false) }
+
     LaunchedEffect(busy) {
         while (busy) {
             percent = UpscaleEngine.progressPercent()
@@ -221,6 +239,53 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     val ncnnOptionsApply = processor != TestProcessor.LiteRtCpu && backend?.isNpu != true
     val noiseLabel = model.noiseLevels.firstOrNull { it.first == config.effectiveNoise }?.second
     val configLabel = listOfNotNull(model.label, "${config.effectiveScale}x", noiseLabel).joinToString(" · ")
+
+    /** Every model on the center crop of the image, one after the other, for the side-by-side grid. */
+    fun compareAll() {
+        val full = input ?: return
+        busy = true
+        cancelCompare = false
+        comparison.clear()
+        val cw = minOf(full.width, COMPARE_CROP)
+        val ch = minOf(full.height, COMPARE_CROP)
+        val src = if (cw == full.width && ch == full.height) full else Bitmap.createBitmap(full, (full.width - cw) / 2, (full.height - ch) / 2, cw, ch)
+        comparison.add(ModelResult("Original", "${src.width}×${src.height}", src))
+        val base = config
+        val chosen = processor
+        scope.launch {
+            val models = UpscaleModel.entries
+            for ((i, m) in models.withIndex()) {
+                if (cancelCompare) break
+                // Each model at the closest scale it has; the chosen denoise only means something for the chosen model.
+                val cfg = base.copy(model = m, scale = m.effectiveScale(base.scale), noise = if (m == base.model) base.noise else m.defaultNoise)
+                compareStatus = "Model ${i + 1} of ${models.size}: ${m.label}"
+                val started = System.currentTimeMillis()
+                val (out, label) = withContext(Dispatchers.Default) {
+                    if (chosen == TestProcessor.LiteRtCpu) {
+                        UpscaleEngine.debugLiteRtCpu(context, cfg, src)
+                    } else {
+                        UpscaleEngine.exclusive {
+                            if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to "model init failed"
+                            val o = UpscaleEngine.upscale(src)
+                            o to UpscaleEngine.status.value.backendLabel
+                        }
+                    }
+                }
+                if (cancelCompare) break
+                val millis = System.currentTimeMillis() - started
+                val noise = m.noiseLevels.firstOrNull { it.first == cfg.effectiveNoise }?.second
+                comparison.add(
+                    ModelResult(
+                        title = listOfNotNull(m.label, "${cfg.effectiveScale}x", noise).joinToString(" · "),
+                        detail = if (out != null) "${out.width}×${out.height} · $millis ms · $label" else "Failed: $label",
+                        bitmap = out,
+                    ),
+                )
+            }
+            compareStatus = if (cancelCompare) "Comparison cancelled" else null
+            busy = false
+        }
+    }
 
     fun run() {
         val src = input ?: return
@@ -370,7 +435,10 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                     Text("Upscale")
                 }
                 if (busy) {
-                    OutlinedButton(onClick = { UpscaleEngine.abort() }) { Text("Cancel") }
+                    OutlinedButton(onClick = {
+                        cancelCompare = true
+                        UpscaleEngine.abort()
+                    }) { Text("Cancel") }
                 }
                 if (!busy && backend != null && backend != ProcessingBackend.CPU) {
                     OutlinedButton(
@@ -445,6 +513,30 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             }
 
+            OutlinedButton(
+                enabled = input != null && !busy && loaded && UpscaleEngine.isAvailable,
+                onClick = { compareAll() },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            ) {
+                Icon(Icons.Outlined.GridView, null)
+                Spacer(Modifier.width(8.dp))
+                Text("Compare all models")
+            }
+            compareStatus?.let {
+                Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+            }
+            if (comparison.isNotEmpty()) {
+                PreferenceHeader("Model comparison")
+                Text(
+                    "Center ${comparison.first().bitmap?.let { "${it.width}×${it.height}" } ?: ""} px of the image, with the processor, " +
+                        "scale and precision above. Pinch or drag any picture: all move together. Double-tap to reset.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+                SyncedCompareGrid(comparison.toList(), Modifier.padding(16.dp))
+            }
+
             if (runs.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { PreferenceHeader("Runs") }
@@ -459,6 +551,76 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/**
+ * The comparison results two per row, all showing the same region: one zoom / pan state drives
+ * every cell, so the same detail can be compared across models (outputs of different sizes are
+ * fitted to the same cell, so a region maps to the same part of each picture).
+ */
+@Composable
+private fun SyncedCompareGrid(cells: List<ModelResult>, modifier: Modifier = Modifier) {
+    var zoom by remember { androidx.compose.runtime.mutableFloatStateOf(1f) }
+    var offset by remember { mutableStateOf(androidx.compose.ui.geometry.Offset.Zero) }
+    var cellSize by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    val transform = androidx.compose.foundation.gestures.rememberTransformableState { z, pan, _ ->
+        zoom = (zoom * z).coerceIn(1f, 8f)
+        // Keep the picture covering the cell: pan at most half the overflow each way.
+        val maxX = (zoom - 1f) * cellSize.width / 2f
+        val maxY = (zoom - 1f) * cellSize.height / 2f
+        offset = if (zoom == 1f) androidx.compose.ui.geometry.Offset.Zero else androidx.compose.ui.geometry.Offset(
+            (offset.x + pan.x).coerceIn(-maxX, maxX),
+            (offset.y + pan.y).coerceIn(-maxY, maxY),
+        )
+    }
+    val ratio = cells.firstOrNull()?.bitmap?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: 1f
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        cells.chunked(2).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { cell ->
+                    Column(Modifier.weight(1f)) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(ratio)
+                                .clipToBounds()
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                                .onSizeChanged { cellSize = it }
+                                .pointerInput(Unit) {
+                                    detectTapGestures(onDoubleTap = {
+                                        zoom = 1f
+                                        offset = androidx.compose.ui.geometry.Offset.Zero
+                                    })
+                                }
+                                // Drag only pans while zoomed in, so the page still scrolls at 1x.
+                                .transformable(transform, canPan = { zoom > 1f }),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            val b = cell.bitmap
+                            if (b != null) {
+                                Image(
+                                    b.asImageBitmap(),
+                                    cell.title,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        scaleX = zoom
+                                        scaleY = zoom
+                                        translationX = offset.x
+                                        translationY = offset.y
+                                    },
+                                )
+                            } else {
+                                Icon(Icons.Outlined.Warning, "Failed", tint = MaterialTheme.colorScheme.error)
+                            }
+                        }
+                        Text(cell.title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                        Text(cell.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                if (row.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
