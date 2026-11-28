@@ -1,8 +1,12 @@
 package com.owlynights.mihonlift.ui.debug
 
+import android.content.ContentValues
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -23,6 +27,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BlurOn
 import androidx.compose.material.icons.outlined.DeveloperBoard
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GridOn
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Memory
@@ -95,6 +100,31 @@ private val precisionLabels = listOf(0 to "FP16 (fast)", 1 to "FP32 (exact, slow
 private data class TestRun(val title: String, val detail: String, val ok: Boolean)
 
 /**
+ * Saves [bitmap] as a lossless PNG to Pictures/MihonLift through MediaStore (no permission needed
+ * on Android 10+). Returns where it went, for the snackbar.
+ */
+private suspend fun saveToPictures(context: Context, bitmap: Bitmap, name: String): String = withContext(Dispatchers.IO) {
+    val resolver = context.contentResolver
+    val values = ContentValues().apply {
+        put(MediaStore.Images.Media.DISPLAY_NAME, "$name.png")
+        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+        put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/MihonLift")
+        put(MediaStore.Images.Media.IS_PENDING, 1)
+    }
+    val uri = resolver.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values)
+        ?: error("Could not create the image file")
+    try {
+        val ok = resolver.openOutputStream(uri)?.use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) } ?: false
+        check(ok) { "Could not write the image" }
+        resolver.update(uri, ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }, null, null)
+    } catch (e: Exception) {
+        resolver.delete(uri, null, null)
+        throw e
+    }
+    "Pictures/MihonLift/$name.png"
+}
+
+/**
  * Engine playground: pick an image and any processor / model / scale / denoise / precision / tile
  * size, independent of the saved settings, then compare and time the result.
  */
@@ -107,6 +137,9 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
 
     var input by remember { mutableStateOf<Bitmap?>(null) }
     var output by remember { mutableStateOf<Bitmap?>(null) }
+    /** File name for [output]: the model and scale it was made with. */
+    var outputName by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var percent by remember { mutableIntStateOf(0) }
@@ -215,6 +248,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
             }
             val total = System.currentTimeMillis() - started
             output = out
+            outputName = listOf("mihonlift", cfg.model.id, "${cfg.effectiveScale}x", "n${cfg.effectiveNoise}", "%tY%<tm%<td-%<tH%<tM%<tS".format(java.util.Date()))
+                .joinToString("_")
             showOutput = true
             busy = false
             val precisionLabel = if (ncnnOptionsApply) " · " + (precisionLabels.firstOrNull { it.first == cfg.precision }?.second?.substringBefore(" ") ?: "FP16") + " · tile ${cfg.tileSize}" else ""
@@ -388,6 +423,25 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxWidth().aspectRatio(it.width.toFloat() / it.height.coerceAtLeast(1)),
                     )
+                }
+                output?.let { out ->
+                    OutlinedButton(
+                        enabled = !busy && !saving,
+                        onClick = {
+                            saving = true
+                            scope.launch {
+                                val message = runCatching { "Saved to " + saveToPictures(context, out, outputName) }
+                                    .getOrElse { "Could not save: ${it.message ?: it.javaClass.simpleName}" }
+                                saving = false
+                                snackbar.showSnackbar(message)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Icon(Icons.Outlined.Download, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(if (saving) "Saving…" else "Save upscaled image (${out.width}×${out.height} PNG)")
+                    }
                 }
             }
 
