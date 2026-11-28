@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.BatteryChargingFull
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Groups
@@ -179,6 +180,13 @@ private fun WelcomePage() {
             body = "MihonLift is an independent project. It is not made by, affiliated with, or endorsed by " +
                 "Mihon or its developers. Please report MihonLift problems to MihonLift, not to the Mihon team.",
         ) {}
+        StepCard(
+            icon = Icons.Outlined.CloudOff,
+            title = "Works offline, no server",
+            body = "Every page is upscaled on your phone with built-in models. There is no MihonLift server or account, " +
+                "and your manga never leaves the device. The internet is only used for library covers and, " +
+                "if you allow it, anonymous statistics.",
+        ) {}
     }
 }
 
@@ -208,8 +216,8 @@ private fun OpenSourcePage() {
         StepCard(
             icon = Icons.Outlined.Groups,
             title = "Built on open source",
-            body = "The upscaling engine comes from mihon_img_upscale, running on ncnn, with the Real-CUGAN, " +
-                "Real-ESRGAN, waifu2x and SPAN models. Full credits and licenses are in More › About.",
+            body = "Upscaling runs on ncnn, with the Real-CUGAN, Real-ESRGAN, waifu2x and SPAN models. " +
+                "Full credits and licenses are in More › About.",
         ) {}
     }
 }
