@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BrokenImage
+import androidx.compose.material.icons.outlined.HourglassEmpty
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -82,7 +84,7 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
     val previewKey = chapter?.let { Triple(it.relPath, it.status, it.fingerprint) }
     val preview by produceState<ChapterIo.Preview?>(null, previewKey) {
         val ch = chapter ?: return@produceState
-        value = withContext(Dispatchers.IO) { runCatching { container.chapterIo()?.openPreview(ch) }.getOrNull() }
+        value = withContext(Dispatchers.IO) { runCatching { container.chapterIo()?.openPreview(ch, container.settings.current().configHash) }.getOrNull() }
     }
     // While this chapter is being upscaled, reload the visible page each time a page finishes.
     val progress by container.progress.collectAsStateWithLifecycle()
@@ -174,6 +176,22 @@ private fun ComparePage(original: Loaded?, current: Loaded?, showOriginal: Boole
             contentAlignment = Alignment.Center,
         ) {
             when {
+                // Being upscaled and not done yet: the file still holds the old page, don't show it as the result.
+                !showOriginal && pending -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(Icons.Outlined.HourglassEmpty, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
+                    Text(
+                        "Not upscaled yet",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    Text(
+                        "This page is still in the queue. Tap to see the original.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 shown == null -> CircularProgressIndicator()
                 shown.bitmap == null -> Icon(Icons.Outlined.BrokenImage, "Not available", tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Image(

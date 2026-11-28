@@ -8,10 +8,12 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.activity.SystemBarStyle
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -31,8 +33,23 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val s = settings
-            MihonLiftTheme(themeMode = s?.themeMode ?: 0) {
-                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            val themeMode = s?.themeMode ?: 0
+            val dark = when (themeMode) {
+                1 -> false
+                2 -> true
+                else -> isSystemInDarkTheme()
+            }
+            // Status / navigation bar icons follow the app's theme, not only the system's: with
+            // Dark chosen on a phone in light mode they would be dark on a dark background.
+            DisposableEffect(dark) {
+                val style = SystemBarStyle.auto(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT) { dark }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+                onDispose { }
+            }
+            MihonLiftTheme(themeMode = themeMode) {
+                // A Surface, not a plain background: it also sets the default text / icon color
+                // (onBackground), which screens without a Scaffold (onboarding) rely on.
+                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
                         s == null -> Unit
                         !s.onboardingDone || s.treeUri == null || !hasPermission(s.treeUri) -> OnboardingScreen(container)

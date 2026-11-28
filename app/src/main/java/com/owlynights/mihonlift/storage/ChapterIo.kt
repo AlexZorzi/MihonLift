@@ -784,7 +784,8 @@ class ChapterIo(
         override fun close() = onClose()
     }
 
-    suspend fun openPreview(ch: ChapterEntity): Preview? = when (ch.type) {
+    /** [configHash]: the settings the chapter is being upscaled with (folder pages done with older ones count as pending). */
+    suspend fun openPreview(ch: ChapterEntity, configHash: String? = null): Preview? = when (ch.type) {
         ChapterType.FOLDER -> {
             val rows = pageDao.forChapter(ch.relPath).associateBy { it.origName }
             val live = listPages(ch.documentId)
@@ -812,7 +813,10 @@ class ChapterIo(
                 },
                 loadPending = { i ->
                     ch.relPath in inProgressFolders &&
-                        pageDao.forChapter(ch.relPath).firstOrNull { it.origName == names[i] }?.state != PageState.DONE
+                        pageDao.forChapter(ch.relPath).firstOrNull { it.origName == names[i] }.let { row ->
+                            // Not done in this run yet: missing, backed up only, or done with older settings.
+                            row == null || row.state != PageState.DONE || (configHash != null && row.configHash != configHash)
+                        }
                 },
                 onClose = {},
             )
