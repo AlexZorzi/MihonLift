@@ -190,7 +190,8 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     continue
                 }
                 emptyChecks = 0
-                val s = container.settings.current()
+                // This manga's own model, if one was chosen; the defaults otherwise.
+                val s = container.settings.current().forManga(next.mangaKey)
                 val io = container.chapterIo() ?: run {
                     Log.e(TAG, "Mihon folder not accessible")
                     return Result.failure()

@@ -138,12 +138,12 @@ class AppContainer(val context: Context) {
     /** Adds chapters to the queue. Up-to-date chapters are skipped unless [force]. */
     suspend fun enqueue(chapters: List<ChapterEntity>, force: Boolean = false, startNow: Boolean = false): Int = detached {
         val s = settings.current()
-        val hash = s.configHash
         val now = System.currentTimeMillis()
         var n = 0
         for ((i, c) in chapters.withIndex()) {
             val fresh = db.chapters().get(c.relPath) ?: continue
             if (fresh.status == ChapterStatus.RUNNING || fresh.status == ChapterStatus.PENDING || fresh.status == ChapterStatus.GONE) continue
+            val hash = s.forManga(fresh.mangaKey).configHash
             val upToDate = fresh.status in setOf(ChapterStatus.DONE, ChapterStatus.SKIPPED) && fresh.configHash == hash
             if (upToDate && !force) continue
             if (force) db.pages().invalidate(fresh.relPath)

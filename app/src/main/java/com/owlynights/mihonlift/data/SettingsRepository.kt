@@ -15,9 +15,30 @@ import com.owlynights.mihonlift.engine.UpscaleModel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import org.json.JSONObject
 import java.security.MessageDigest
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
+
+/** A model chosen for one manga instead of the default ([AppSettings.forManga]). */
+data class MangaOverride(val model: UpscaleModel, val scale: Int, val noise: Int) {
+    fun toJson(): JSONObject = JSONObject().put("model", model.id).put("scale", scale).put("noise", noise)
+
+    companion object {
+        fun fromJson(o: JSONObject): MangaOverride? {
+            val model = UpscaleModel.entries.firstOrNull { it.id == o.optString("model") } ?: return null
+            return MangaOverride(model, model.effectiveScale(o.optInt("scale", 2)), o.optInt("noise", model.defaultNoise))
+        }
+
+        fun parse(json: String?): Map<String, MangaOverride> = runCatching {
+            val o = JSONObject(json ?: return emptyMap())
+            o.keys().asSequence().mapNotNull { k -> o.optJSONObject(k)?.let(::fromJson)?.let { k to it } }.toMap()
+        }.getOrDefault(emptyMap())
+
+        fun serialize(map: Map<String, MangaOverride>): String =
+            JSONObject().apply { map.forEach { (k, v) -> put(k, v.toJson()) } }.toString()
+    }
+}
 
 data class AppSettings(
     val treeUri: String? = null,
@@ -51,6 +72,8 @@ data class AppSettings(
     val autoUpscaleNewDownloads: Boolean = false,
     val excludedSources: Set<String> = emptySet(),
     val excludedManga: Set<String> = emptySet(),
+    /** mangaKey ("source/manga") -> model used for that manga instead of the default. */
+    val mangaOverrides: Map<String, MangaOverride> = emptyMap(),
     val onboardingDone: Boolean = false,
     /** 0 = follow system, 1 = light, 2 = dark */
     val themeMode: Int = 0,
@@ -100,6 +123,18 @@ data class AppSettings(
         }
 
     fun isExcluded(source: String, mangaKey: String): Boolean = source in excludedSources || mangaKey in excludedManga
+
+    /**
+     * The settings a chapter of [mangaKey] is upscaled with: its own model, scale and denoise when
+     * set (for every page, so no color-page model), the defaults otherwise. Use it wherever a
+     * chapter's configHash / summary is compared or shown, so an override isn't "outdated".
+     */
+    fun forManga(mangaKey: String): AppSettings {
+        val o = mangaOverrides[mangaKey] ?: return this
+        return copy(model = o.model, scale = o.scale, noise = o.noise, colorModel = null, mangaOverrides = emptyMap())
+    }
+
+    fun hasOverride(mangaKey: String): Boolean = mangaKey in mangaOverrides
 }
 
 class SettingsRepository(private val context: Context) {
@@ -128,6 +163,7 @@ class SettingsRepository(private val context: Context) {
         val autoUpscale = booleanPreferencesKey("auto_upscale")
         val excludedSources = stringSetPreferencesKey("excluded_sources")
         val excludedManga = stringSetPreferencesKey("excluded_manga")
+        val mangaOverrides = stringPreferencesKey("manga_overrides")
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val themeMode = intPreferencesKey("theme_mode")
         val analytics = booleanPreferencesKey("analytics_enabled")
@@ -160,6 +196,7 @@ class SettingsRepository(private val context: Context) {
             autoUpscaleNewDownloads = p[Keys.autoUpscale] ?: d.autoUpscaleNewDownloads,
             excludedSources = p[Keys.excludedSources] ?: emptySet(),
             excludedManga = p[Keys.excludedManga] ?: emptySet(),
+            mangaOverrides = MangaOverride.parse(p[Keys.mangaOverrides]),
             onboardingDone = p[Keys.onboardingDone] ?: false,
             themeMode = p[Keys.themeMode] ?: 0,
             analyticsEnabled = p[Keys.analytics] ?: d.analyticsEnabled,
@@ -200,6 +237,13 @@ class SettingsRepository(private val context: Context) {
     suspend fun setSourceExcluded(source: String, excluded: Boolean) = edit {
         val cur = it[Keys.excludedSources] ?: emptySet()
         it[Keys.excludedSources] = if (excluded) cur + source else cur - source
+    }
+
+    /** null: back to the default model. */
+    suspend fun setMangaOverride(mangaKey: String, override: MangaOverride?) = edit {
+        val cur = MangaOverride.parse(it[Keys.mangaOverrides])
+        val next = if (override == null) cur - mangaKey else cur + (mangaKey to override)
+        if (next.isEmpty()) it.remove(Keys.mangaOverrides) else it[Keys.mangaOverrides] = MangaOverride.serialize(next)
     }
 
     suspend fun setMangaExcluded(mangaKey: String, excluded: Boolean) = edit {

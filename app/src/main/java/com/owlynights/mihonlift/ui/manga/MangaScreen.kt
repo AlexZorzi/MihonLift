@@ -77,6 +77,16 @@ import com.owlynights.mihonlift.ui.components.formatBytes
 import com.owlynights.mihonlift.ui.components.label
 import com.owlynights.mihonlift.ui.library.rememberCover
 import kotlinx.coroutines.launch
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.mutableIntStateOf
+import com.owlynights.mihonlift.data.MangaOverride
+import com.owlynights.mihonlift.engine.UpscaleModel
 
 /** Mihon names chapter dirs "<scanlator>_<chapter name>" and replaces ':' with '_'. */
 fun splitChapterName(dirName: String): Pair<String, String?> {
@@ -102,9 +112,12 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
     var selection by remember { mutableStateOf(setOf<String>()) }
     var menu by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf<List<ChapterEntity>?>(null) }
-    val hash = settings.configHash
     val mangaKey = "$source/$manga"
+    // This manga's own model when set: chapters are upscaled, and judged up to date, with it.
+    val mangaSettings = settings.forManga(mangaKey)
+    val hash = mangaSettings.configHash
     val excluded = settings.isExcluded(source, mangaKey)
+    var editModel by remember { mutableStateOf(false) }
 
     val chapters = remember(chaptersRaw) { chaptersRaw.sortedWith { a, b -> ImageFiles.compareNatural(b.name, a.name) } }
     val todo = chapters.filter { it.displayStatus(hash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED, DisplayStatus.OUTDATED, DisplayStatus.RESTORED) }
@@ -187,7 +200,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
     ) { padding ->
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = padding.calculateTopPadding(), bottom = padding.calculateBottomPadding() + 88.dp)) {
             item(key = "header") {
-                MangaHeader(container, source, manga, chapters, settings)
+                MangaHeader(container, source, manga, chapters, mangaSettings, overridden = settings.hasOverride(mangaKey))
             }
             item(key = "actions") {
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -197,6 +210,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                         active = !excluded,
                     ) { scope.launch { container.settings.setMangaExcluded(mangaKey, !excluded) } }
                     HeaderAction(Icons.Outlined.AutoAwesome, "Upscale", active = todo.isNotEmpty()) { enqueue(todo) }
+                    HeaderAction(Icons.Outlined.Tune, "Model", active = settings.hasOverride(mangaKey)) { editModel = true }
                     HeaderAction(Icons.Outlined.Restore, "Restore", active = chapters.any { it.hasBackup }) {
                         confirmRestore = chapters.filter { it.hasBackup }
                     }
@@ -236,6 +250,21 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
         }
     }
 
+    if (editModel) {
+        MangaModelDialog(
+            defaults = settings,
+            current = settings.mangaOverrides[mangaKey],
+            onDismiss = { editModel = false },
+            onSave = { o ->
+                editModel = false
+                scope.launch {
+                    container.settings.setMangaOverride(mangaKey, o)
+                    snackbar.showSnackbar(if (o == null) "Back to the default model" else "${o.model.label} for this manga")
+                }
+            },
+        )
+    }
+
     confirmRestore?.let { list ->
         AlertDialog(
             onDismissRequest = { confirmRestore = null },
@@ -259,8 +288,81 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
 
 private fun Set<String>.toggle(v: String) = if (v in this) this - v else this + v
 
+/**
+ * Pick the model for one manga, or go back to the default. Chapters already upscaled with other
+ * settings then show as outdated, like after changing the default.
+ */
 @Composable
-private fun MangaHeader(container: AppContainer, source: String, manga: String, chapters: List<ChapterEntity>, settings: AppSettings) {
+private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onDismiss: () -> Unit, onSave: (MangaOverride?) -> Unit) {
+    var useDefault by remember { mutableStateOf(current == null) }
+    var model by remember { mutableStateOf(current?.model ?: defaults.model) }
+    var scale by remember { mutableIntStateOf(current?.scale ?: defaults.engineConfig.effectiveScale) }
+    var noise by remember { mutableIntStateOf(current?.noise ?: defaults.engineConfig.effectiveNoise) }
+    val cs = MaterialTheme.colorScheme
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Model for this manga") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { useDefault = true }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    RadioButton(selected = useDefault, onClick = { useDefault = true })
+                    Column {
+                        Text("Default")
+                        Text(defaults.configSummary, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    }
+                }
+                UpscaleModel.entries.forEach { m ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            useDefault = false
+                            if (m != model) {
+                                model = m
+                                scale = m.effectiveScale(scale)
+                                noise = m.defaultNoise
+                            }
+                        }.padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        RadioButton(selected = !useDefault && model == m, onClick = null)
+                        Column {
+                            Text(m.label)
+                            Text(m.description, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (!useDefault) {
+                    Text("Scale", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        model.scales.forEach { sc ->
+                            FilterChip(selected = model.effectiveScale(scale) == sc, onClick = { scale = sc }, label = { Text("${sc}x") })
+                        }
+                    }
+                    if (model.noiseLevels.isNotEmpty()) {
+                        Text("Denoise", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        val effective = model.effectiveNoise(model.effectiveScale(scale), noise)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            model.noiseLevels.forEach { (v, label) ->
+                                FilterChip(selected = effective == v, onClick = { noise = v }, label = { Text(label) })
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                onSave(if (useDefault) null else MangaOverride(model, model.effectiveScale(scale), model.effectiveNoise(model.effectiveScale(scale), noise)))
+            }) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}
+
+@Composable
+private fun MangaHeader(container: AppContainer, source: String, manga: String, chapters: List<ChapterEntity>, settings: AppSettings, overridden: Boolean) {
     val cover = rememberCover(container, "$source/$manga", chapters)
     val cs = MaterialTheme.colorScheme
     val done = chapters.count { it.displayStatus(settings.configHash) == DisplayStatus.DONE }
@@ -289,7 +391,12 @@ private fun MangaHeader(container: AppContainer, source: String, manga: String, 
             if (after > 0) {
                 Text("${formatBytes(before)} → ${formatBytes(after)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
-            Text(settings.configSummary, style = MaterialTheme.typography.bodySmall, color = cs.primary, modifier = Modifier.padding(top = 4.dp))
+            Text(
+                settings.configSummary + if (overridden) " (this manga)" else "",
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.primary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
         }
     }
 }

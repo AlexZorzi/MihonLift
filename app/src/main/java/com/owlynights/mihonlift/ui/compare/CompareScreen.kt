@@ -84,7 +84,7 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
     val previewKey = chapter?.let { Triple(it.relPath, it.status, it.fingerprint) }
     val preview by produceState<ChapterIo.Preview?>(null, previewKey) {
         val ch = chapter ?: return@produceState
-        value = withContext(Dispatchers.IO) { runCatching { container.chapterIo()?.openPreview(ch, container.settings.current().configHash) }.getOrNull() }
+        value = withContext(Dispatchers.IO) { runCatching { container.chapterIo()?.openPreview(ch, container.settings.current().forManga(ch.mangaKey).configHash) }.getOrNull() }
     }
     // While this chapter is being upscaled, reload the visible page each time a page finishes.
     val progress by container.progress.collectAsStateWithLifecycle()

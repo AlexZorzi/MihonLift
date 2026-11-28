@@ -214,7 +214,8 @@ private fun StatusCard(
                     Text(
                         "Chapter ${progress.chaptersDone + 1} of ${progress.chaptersTotal.coerceAtLeast(1)}" +
                             (if (progress.avgPageMillis > 0) " · %.1f s/page".format(progress.avgPageMillis / 1000.0) else "") +
-                            " · ${settings.configSummary}",
+                            // relPath is "source/manga/chapter": the running chapter's manga may have its own model.
+                            " · ${settings.forManga(progress.chapterPath?.substringBeforeLast('/') ?: "").configSummary}",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),

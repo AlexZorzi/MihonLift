@@ -86,7 +86,7 @@ data class MangaItem(val source: String, val manga: String, val chapters: List<C
 
 fun groupManga(chapters: List<ChapterEntity>, s: AppSettings): List<MangaItem> =
     chapters.groupBy { it.source to it.manga }
-        .map { (k, v) -> MangaItem(k.first, k.second, v, s.configHash) }
+        .map { (k, v) -> MangaItem(k.first, k.second, v, s.forManga("${k.first}/${k.second}").configHash) }
         .sortedWith { a, b -> ImageFiles.compareNatural(a.manga, b.manga) }
 
 @Composable
@@ -168,7 +168,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                val targets = visible.flatMap { m -> m.chapters.filter { it.displayStatus(settings.configHash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED) } }
+                                                val targets = visible.flatMap { m -> m.chapters.filter { it.displayStatus(m.hash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED) } }
                                                 val n = container.enqueue(targets)
                                                 snackbar.showSnackbar(if (n > 0) "$n chapter(s) added to the queue" else "Nothing to upscale")
                                             }
