@@ -66,7 +66,7 @@ struct Runtime {
         l.dimensions[2] == side && l.dimensions[3] == 3;
   }
   bool load(const std::string &path, const std::string &cache, const std::string &libraries,
-            int output_scale, int border, bool cpu_test) {
+            const std::string &label, int output_scale, int border, bool cpu_test) {
     std::string identity = path + "|" + cache + "|" + libraries + "|" + std::to_string(output_scale) + "|" + std::to_string(border) + (cpu_test ? "|cpu-test" : "|npu");
     if (compiled && key == identity) return true;
     close(); error.clear();
@@ -111,7 +111,7 @@ struct Runtime {
     // Request NPU only and reject any CPU/partial delegation. Never label a CPU model as NPU.
     if (!cpu_test && !fully_accelerated) {
       LiteRtDestroyCompiledModel_(compiled); compiled = nullptr;
-      return fail("The model could not be fully delegated to MediaTek NPU; enhancement skipped");
+      return fail("The model could not be fully delegated to the " + label + "; enhancement skipped");
     }
     LiteRtTensorBufferRequirements in_requirements = nullptr, out_requirements = nullptr;
     if (!okay(LiteRtGetCompiledModelInputBufferRequirements_(compiled, 0, 0, &in_requirements), "Input requirements") ||
@@ -140,15 +140,15 @@ Runtime runtime;
 } // namespace
 
 bool initialize(const std::string &model, const std::string &cache, const std::string &libraries,
-                int scale, int padding, bool cpu_test_only) {
-  if (runtime.load(model, cache, libraries, scale, padding, cpu_test_only)) return true;
+                const std::string &label, int scale, int padding, bool cpu_test_only) {
+  if (runtime.load(model, cache, libraries, label, scale, padding, cpu_test_only)) return true;
   runtime.close();
   return false;
 }
 std::string prepare(const std::string &model, const std::string &cache, const std::string &libraries,
-                    int scale, int padding) {
+                    const std::string &label, int scale, int padding) {
   Runtime compiler;
-  const bool ready = compiler.load(model, cache, libraries, scale, padding, false);
+  const bool ready = compiler.load(model, cache, libraries, label, scale, padding, false);
   const std::string error = ready ? "" : compiler.error;
   compiler.close();
   return error;

@@ -130,13 +130,14 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 when (it) {
                     ProcessingBackend.QUALCOMM -> npu is DeviceNpu.Qualcomm || s.backend == it
                     ProcessingBackend.MEDIATEK -> npu == DeviceNpu.MediaTek || s.backend == it
+                    ProcessingBackend.GOOGLE_TENSOR -> npu == DeviceNpu.GoogleTensor || s.backend == it
                     else -> true
                 }
             }
             val npuModel = NpuModels.modelName(s.engineConfig)
             val backendSubtitle = buildString {
                 append(s.backend.label)
-                val usesNpu = s.backend in setOf(ProcessingBackend.AUTO, ProcessingBackend.QUALCOMM, ProcessingBackend.MEDIATEK)
+                val usesNpu = s.backend == ProcessingBackend.AUTO || s.backend.isNpu
                 when {
                     s.backend == ProcessingBackend.CPU -> append(" — much slower and warmer than the GPU")
                     npu == null -> Unit

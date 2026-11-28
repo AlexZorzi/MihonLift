@@ -84,9 +84,9 @@ private sealed interface TestProcessor {
 
     data class Backend(val backend: ProcessingBackend, override val label: String) : TestProcessor
 
-    /** Debug builds: the MediaTek code path (LiteRT C API + NPU tiling) executed on the CPU. */
+    /** Debug builds: the LiteRT NPU code path (LiteRT C API + NPU tiling) executed on the CPU. */
     data object LiteRtCpu : TestProcessor {
-        override val label = "MediaTek path on CPU (LiteRT, debug)"
+        override val label = "LiteRT NPU path on CPU (debug)"
     }
 }
 
@@ -169,6 +169,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         add(TestProcessor.Backend(ProcessingBackend.CPU, "CPU (ncnn, slow)"))
         if (npu is DeviceNpu.Qualcomm) add(TestProcessor.Backend(ProcessingBackend.QUALCOMM, npu.label))
         if (npu == DeviceNpu.MediaTek) add(TestProcessor.Backend(ProcessingBackend.MEDIATEK, ProcessingBackend.MEDIATEK.label))
+        if (npu == DeviceNpu.GoogleTensor) add(TestProcessor.Backend(ProcessingBackend.GOOGLE_TENSOR, ProcessingBackend.GOOGLE_TENSOR.label))
         if (BuildConfig.DEBUG) add(TestProcessor.LiteRtCpu)
     }
     val backend = (processor as? TestProcessor.Backend)?.backend
@@ -182,8 +183,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         backend = backend ?: ProcessingBackend.VULKAN,
     )
     val npuModel = NpuModels.modelName(config)
-    val wantsNpu = processor == TestProcessor.LiteRtCpu || backend == ProcessingBackend.QUALCOMM || backend == ProcessingBackend.MEDIATEK
-    val ncnnOptionsApply = processor != TestProcessor.LiteRtCpu && backend != ProcessingBackend.QUALCOMM && backend != ProcessingBackend.MEDIATEK
+    val wantsNpu = processor == TestProcessor.LiteRtCpu || backend?.isNpu == true
+    val ncnnOptionsApply = processor != TestProcessor.LiteRtCpu && backend?.isNpu != true
     val noiseLabel = model.noiseLevels.firstOrNull { it.first == config.effectiveNoise }?.second
     val configLabel = listOfNotNull(model.label, "${config.effectiveScale}x", noiseLabel).joinToString(" · ")
 

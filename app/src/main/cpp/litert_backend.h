@@ -7,9 +7,10 @@
 #include <vector>
 namespace litert_backend {
 bool initialize(const std::string &model, const std::string &cache,
-                const std::string &libraries, int scale, int padding,
+                const std::string &libraries, const std::string &label, int scale, int padding,
                 bool cpu_test_only = false);
-std::string prepare(const std::string &model, const std::string &cache, const std::string &libraries, int scale, int padding);
+std::string prepare(const std::string &model, const std::string &cache, const std::string &libraries,
+                    const std::string &label, int scale, int padding);
 bool is_initialized();
 bool is_npu_active();
 std::string last_error();

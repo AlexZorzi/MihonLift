@@ -134,11 +134,13 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
-    // NPU runtimes (arm64). Qualcomm HTP via QNN, MediaTek via LiteRT + NeuroPilot dispatch.
+    // NPU runtimes (arm64). Qualcomm HTP via QNN; MediaTek (NeuroPilot) and Google Tensor via LiteRT.
+    // The LiteRT vendor runtimes must match the litert version.
     // Native libraries only (dlopen from C++); runtimeOnly keeps their Kotlin APIs off the compile classpath.
     runtimeOnly(libs.qnn.runtime)
     runtimeOnly(libs.litert)
     runtimeOnly(libs.litert.npu.mediatek)
+    runtimeOnly(libs.litert.npu.google.tensor)
     // Analytics + crash reports; collection is gated by the user's choice (see analytics/Analytics.kt).
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.analytics)

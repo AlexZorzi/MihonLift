@@ -1,8 +1,10 @@
-// Ported from mihon_img_upscale (Apache-2.0). Package and object names must stay as-is: the JNI symbols in waifu2x_jni.cpp are named after them.
-package eu.kanade.tachiyomi.util.mediatek
+// Ported from mihon_img_upscale (Apache-2.0), where it was MediaTekNpu. The JNI symbols in
+// waifu2x_jni.cpp are named after this package and object: rename both together.
+package eu.kanade.tachiyomi.util.litert
 
 import android.content.Context
 import android.os.Build
+import android.system.Os
 import android.util.Log
 import com.owlynights.mihonlift.BuildConfig
 import eu.kanade.tachiyomi.util.npu.NpuModelStatus
@@ -13,23 +15,64 @@ import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
 
-/** LiteRT compiles FP16 models on the user's MediaTek device and owns the compiler cache. */
-object MediaTekNpu {
+/**
+ * NPUs reached through LiteRT (MediaTek NeuroPilot, Google Tensor). LiteRT compiles the bundled
+ * models on the user's device and owns the compiler cache.
+ */
+object LiteRtNpu {
     const val CACHE_VERSION = "1"
     private const val RUNTIME_VERSION = "2.3.0"
+    private const val TAG = "LiteRtNpu"
     private val mutableStates = MutableStateFlow<Map<String, NpuModelStatus>>(emptyMap())
     val states = mutableStates.asStateFlow()
+
+    /**
+     * [libraries] are the vendor's LiteRT compiler plugin and dispatch library, from its
+     * litert-npu-runtime-* AAR. LiteRT loads every plugin / dispatch library it finds in the
+     * directory it is given, so each vendor gets a directory holding only its own (see [libraryDir]).
+     */
+    enum class Vendor(val id: String, val label: String, private val cacheRoot: String, val libraries: List<String>) {
+        MEDIATEK(
+            "mediatek",
+            "MediaTek NPU",
+            "mediatek-npu",
+            listOf("libLiteRtCompilerPlugin_MediaTek.so", "libLiteRtDispatch_MediaTek.so"),
+        ),
+
+        /** Tensor G3 and newer (Pixel 8+); the runtime talks to the firmware's libedgetpu_litert.so. */
+        GOOGLE_TENSOR(
+            "google_tensor",
+            "Google Tensor NPU",
+            "google-tensor-npu",
+            listOf("libLiteRtCompilerPlugin_google_tensor.so", "libLiteRtDispatch_GoogleTensor.so"),
+        ),
+        ;
+
+        fun modelRoot(cpuValidationOnly: Boolean) = if (cpuValidationOnly) "litert-cpu-validation" else cacheRoot
+    }
 
     init {
         runCatching { System.loadLibrary("waifu2x-jni") }
     }
 
-    fun isDeviceSupported(): Boolean = Build.VERSION.SDK_INT >= 31 &&
-        Build.SUPPORTED_ABIS.firstOrNull() == "arm64-v8a" &&
-        (
+    private val deviceVendor: Vendor? by lazy {
+        val vendor = when {
+            Build.VERSION.SDK_INT < 31 || Build.SUPPORTED_ABIS.firstOrNull() != "arm64-v8a" -> null
             Build.SOC_MANUFACTURER.contains("mediatek", ignoreCase = true) ||
-                Build.HARDWARE.startsWith("mt", ignoreCase = true)
-            )
+                Build.HARDWARE.startsWith("mt", ignoreCase = true) -> Vendor.MEDIATEK
+            // Tensor G1 / G2 phones have no LiteRT driver; the library is the reliable marker.
+            Build.SOC_MANUFACTURER.equals("google", ignoreCase = true) &&
+                File(TENSOR_DRIVER).exists() -> Vendor.GOOGLE_TENSOR
+            else -> null
+        }
+        Log.i(TAG, "SoC ${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}: ${vendor?.label ?: "no LiteRT NPU"}")
+        vendor
+    }
+
+    private const val TENSOR_DRIVER = "/vendor/lib64/libedgetpu_litert.so"
+
+    /** The LiteRT NPU of this device, or null. */
+    fun deviceVendor(): Vendor? = deviceVendor
 
     fun isActive(): Boolean = runCatching { nativeIsActive() }.getOrDefault(false)
 
@@ -54,7 +97,7 @@ object MediaTekNpu {
     fun prepare(context: Context, modelName: String, retry: Boolean = false): File? =
         prepareInternal(context, modelName, retry, cpuValidationOnly = false)
 
-    /** Exercises the same C ABI and tile implementation on test devices without an MTK NPU. */
+    /** Exercises the same C ABI and tile implementation on test devices without a LiteRT NPU. */
     @Synchronized
     internal fun prepareForCpuValidation(context: Context, modelName: String): File? {
         check(BuildConfig.DEBUG)
@@ -64,9 +107,10 @@ object MediaTekNpu {
     @Synchronized
     fun initialize(context: Context, modelName: String, retry: Boolean = false): Boolean {
         val model = prepare(context, modelName, retry) ?: return false
+        val vendor = deviceVendor ?: return false
         val error = runCatching {
-            configure(context, modelName, model, cpuTest = false, prepareOnly = false)
-        }.getOrElse { it.message ?: "Unable to initialize MediaTek NPU" }
+            configure(context, vendor, modelName, model, cpuTest = false, prepareOnly = false)
+        }.getOrElse { it.message ?: "Unable to initialize ${vendor.label}" }
         if (error.isNotEmpty()) {
             mutableStates.update { it + (modelName to NpuModelStatus.Failed(error)) }
             return false
@@ -74,7 +118,30 @@ object MediaTekNpu {
         return isActive()
     }
 
-    private fun configure(context: Context, name: String, file: File, cpuTest: Boolean, prepareOnly: Boolean): String {
+    /**
+     * A directory holding only [vendor]'s plugin and dispatch library, as symlinks into the APK's
+     * extracted native libraries. Relinked when an app update moves nativeLibraryDir.
+     */
+    private fun libraryDir(context: Context, vendor: Vendor?): File {
+        val dir = File(context.noBackupFilesDir, "litert-vendor/${vendor?.id ?: "none"}")
+        check(dir.isDirectory || dir.mkdirs()) { "Unable to create LiteRT library directory" }
+        val wanted = vendor?.libraries.orEmpty()
+        dir.listFiles()?.filter { it.name !in wanted }?.forEach { it.delete() }
+        val native = context.applicationInfo.nativeLibraryDir
+        for (name in wanted) {
+            val target = File(native, name)
+            check(target.isFile) { "${vendor!!.label} runtime is missing ($name)" }
+            val link = File(dir, name)
+            val current = runCatching { Os.readlink(link.path) }.getOrNull()
+            if (current != target.path) {
+                link.delete()
+                Os.symlink(target.path, link.path)
+            }
+        }
+        return dir
+    }
+
+    private fun configure(context: Context, vendor: Vendor?, name: String, file: File, cpuTest: Boolean, prepareOnly: Boolean): String {
         val scale = if ("-x3-" in name) 3 else 2
         val padding = when {
             name.startsWith("realcugan-") -> if (scale == 3) 14 else 18
@@ -88,7 +155,9 @@ object MediaTekNpu {
         return nativeInitialize(
             file.absolutePath,
             cache.absolutePath,
-            context.applicationInfo.nativeLibraryDir,
+            // CPU validation needs no vendor libraries: give it an empty directory.
+            libraryDir(context, if (cpuTest) null else vendor).absolutePath,
+            vendor?.label ?: "NPU",
             scale,
             padding,
             cpuTest,
@@ -104,11 +173,12 @@ object MediaTekNpu {
     ): File? {
         if (!cpuValidationOnly && mutableStates.value[modelName] is NpuModelStatus.Failed && !retry) return null
         return runCatching {
-            check(cpuValidationOnly || isDeviceSupported()) { "This device has no supported MediaTek NPU" }
+            val vendor = deviceVendor
+            check(cpuValidationOnly || vendor != null) { "This device has no supported LiteRT NPU" }
             val manifest = JSONObject(
                 context.assets.open("litert-models/manifest.json").bufferedReader().use { it.readText() },
             )
-            require(modelName.matches(Regex("[a-z0-9-]+")) && manifest.has(modelName)) { "Unknown MediaTek model" }
+            require(modelName.matches(Regex("[a-z0-9-]+")) && manifest.has(modelName)) { "Unknown LiteRT model" }
             val modelHash = manifest.getString(modelName)
             val identity = listOf(
                 CACHE_VERSION,
@@ -118,7 +188,7 @@ object MediaTekNpu {
                 Build.SUPPORTED_ABIS.first(),
             ).joinToString("|")
             val key = digest(identity.toByteArray()).take(32)
-            val root = if (cpuValidationOnly) "litert-cpu-validation" else "mediatek-npu"
+            val root = (vendor ?: Vendor.MEDIATEK).modelRoot(cpuValidationOnly)
             val directory = File(context.noBackupFilesDir, "$root/$modelName/$key")
             check(directory.isDirectory || directory.mkdirs()) { "Unable to create model directory" }
             val model = File(directory, "model.tflite")
@@ -128,7 +198,7 @@ object MediaTekNpu {
                     context.assets.open("litert-models/$modelName.tflite").use { input ->
                         pending.outputStream().use(input::copyTo)
                     }
-                    check(digest(pending) == modelHash) { "MediaTek model checksum mismatch" }
+                    check(digest(pending) == modelHash) { "LiteRT model checksum mismatch" }
                     check(!model.exists() || model.delete()) { "Unable to replace model" }
                     check(pending.renameTo(model)) { "Unable to commit model" }
                 } finally {
@@ -137,7 +207,7 @@ object MediaTekNpu {
             }
             if (!cpuValidationOnly && mutableStates.value[modelName] is NpuModelStatus.Ready) return@runCatching model
             if (!cpuValidationOnly) mutableStates.update { it + (modelName to NpuModelStatus.Preparing) }
-            val error = configure(context, modelName, model, cpuValidationOnly, prepareOnly = !cpuValidationOnly)
+            val error = configure(context, vendor, modelName, model, cpuValidationOnly, prepareOnly = !cpuValidationOnly)
             check(error.isEmpty()) { error }
             if (!cpuValidationOnly) mutableStates.update { it + (modelName to NpuModelStatus.Ready(model)) }
             directory.parentFile?.listFiles()?.filter {
@@ -145,7 +215,7 @@ object MediaTekNpu {
             }?.forEach { it.deleteRecursively() }
             model
         }.onFailure { error ->
-            Log.w("MediaTekNpu", "Unable to prepare $modelName; enhancement skipped", error)
+            Log.w(TAG, "Unable to prepare $modelName; enhancement skipped", error)
             if (!cpuValidationOnly) {
                 mutableStates.update { it + (modelName to NpuModelStatus.Failed(error.message.orEmpty())) }
             }
@@ -156,6 +226,7 @@ object MediaTekNpu {
         model: String,
         cache: String,
         libraries: String,
+        label: String,
         scale: Int,
         padding: Int,
         cpuTest: Boolean,

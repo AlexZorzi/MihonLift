@@ -3,7 +3,7 @@ package com.owlynights.mihonlift.engine
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
-import eu.kanade.tachiyomi.util.mediatek.MediaTekNpu
+import eu.kanade.tachiyomi.util.litert.LiteRtNpu
 import eu.kanade.tachiyomi.util.waifu2x.Waifu2x
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -113,10 +113,14 @@ enum class ProcessingBackend(val id: String, val label: String) {
     VULKAN("vulkan", "GPU (Vulkan)"),
     QUALCOMM("qualcomm", "Qualcomm NPU"),
     MEDIATEK("mediatek", "MediaTek NPU"),
+    GOOGLE_TENSOR("google_tensor", "Google Tensor NPU"),
 
     /** ncnn without Vulkan. Much slower and hotter than the GPU; for devices without a working GPU. */
     CPU("cpu", "CPU (ncnn)"),
     ;
+
+    /** A specific NPU (not AUTO, which may also pick one). */
+    val isNpu: Boolean get() = this == QUALCOMM || this == MEDIATEK || this == GOOGLE_TENSOR
 
     companion object {
         fun fromId(id: String?): ProcessingBackend = entries.firstOrNull { it.id == id } ?: AUTO
@@ -133,6 +137,11 @@ sealed interface DeviceNpu {
 
     data object MediaTek : DeviceNpu {
         override val label get() = "MediaTek NPU"
+    }
+
+    /** Tensor G3 and newer (Pixel 8+). */
+    data object GoogleTensor : DeviceNpu {
+        override val label get() = "Google Tensor NPU"
     }
 
     data object None : DeviceNpu {
@@ -170,7 +179,7 @@ object NpuModels {
         }
     }
 
-    /** Tile overlap per model, from the fork (MediaTekNpu.configure / Waifu2x.initRealCugan). */
+    /** Tile overlap per model, from the fork (LiteRtNpu.configure / Waifu2x.initRealCugan). */
     fun padding(config: EngineConfig): Int = when (config.model) {
         UpscaleModel.REAL_ESRGAN_ANIME -> 16
         UpscaleModel.SPAN_NOMOSUNI -> 24
@@ -206,8 +215,11 @@ object UpscaleEngine {
         deviceNpu?.let { return it }
         val found = when {
             !isAvailable -> DeviceNpu.None
-            MediaTekNpu.isDeviceSupported() -> DeviceNpu.MediaTek
-            else -> Waifu2x.qualcommArchitecture(context.applicationContext)?.let { DeviceNpu.Qualcomm(it) } ?: DeviceNpu.None
+            else -> when (LiteRtNpu.deviceVendor()) {
+                LiteRtNpu.Vendor.MEDIATEK -> DeviceNpu.MediaTek
+                LiteRtNpu.Vendor.GOOGLE_TENSOR -> DeviceNpu.GoogleTensor
+                null -> Waifu2x.qualcommArchitecture(context.applicationContext)?.let { DeviceNpu.Qualcomm(it) } ?: DeviceNpu.None
+            }
         }
         deviceNpu = found
         return found
@@ -281,11 +293,12 @@ object UpscaleEngine {
             ProcessingBackend.VULKAN, ProcessingBackend.CPU -> null to false
             ProcessingBackend.AUTO -> when (npu) {
                 is DeviceNpu.Qualcomm -> Waifu2x.PROCESSING_BACKEND_QUALCOMM_NPU to true
-                DeviceNpu.MediaTek -> Waifu2x.PROCESSING_BACKEND_MEDIATEK_NPU to true
+                DeviceNpu.MediaTek, DeviceNpu.GoogleTensor -> Waifu2x.PROCESSING_BACKEND_LITERT_NPU to true
                 DeviceNpu.None -> null to false
             }
             ProcessingBackend.QUALCOMM -> (Waifu2x.PROCESSING_BACKEND_QUALCOMM_NPU.takeIf { npu is DeviceNpu.Qualcomm }) to true
-            ProcessingBackend.MEDIATEK -> (Waifu2x.PROCESSING_BACKEND_MEDIATEK_NPU.takeIf { npu == DeviceNpu.MediaTek }) to true
+            ProcessingBackend.MEDIATEK -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.MediaTek }) to true
+            ProcessingBackend.GOOGLE_TENSOR -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.GoogleTensor }) to true
         }
         val modelName = NpuModels.modelName(config)
         val failureKey = "$nativeBackend|$modelName"
@@ -298,10 +311,10 @@ object UpscaleEngine {
             else -> null
         }
         if (nativeBackend != null && modelName != null && failureKey !in npuFailures) {
-            mutableStatus.value = EngineStatus(backendLabel = npuLabel(nativeBackend, npu), preparingNpu = true)
+            mutableStatus.value = EngineStatus(backendLabel = npu.label, preparingNpu = true)
             if (Waifu2x.activateNpu(context, nativeBackend, modelName, NpuModels.padding(config), retryFailed = retryNpu)) {
                 activeNpu = failureKey
-                mutableStatus.value = EngineStatus(backendLabel = npuLabel(nativeBackend, npu))
+                mutableStatus.value = EngineStatus(backendLabel = npu.label)
                 return
             }
             npuFailures += failureKey
@@ -318,9 +331,6 @@ object UpscaleEngine {
         val label = if (Waifu2x.cpuMode) ProcessingBackend.CPU.label else ProcessingBackend.VULKAN.label
         mutableStatus.value = EngineStatus(backendLabel = label, npuNote = note)
     }
-
-    private fun npuLabel(nativeBackend: Int, npu: DeviceNpu): String =
-        if (nativeBackend == Waifu2x.PROCESSING_BACKEND_MEDIATEK_NPU) ProcessingBackend.MEDIATEK.label else npu.label
 
     /**
      * Upscale [input] (not modified, not recycled). Returns null on failure or abort.
@@ -341,7 +351,7 @@ object UpscaleEngine {
     }
 
     /**
-     * Debug builds only: upscale [input] with the MediaTek code path (LiteRT C API + NPU tiling)
+     * Debug builds only: upscale [input] with the LiteRT NPU code path (LiteRT C API + NPU tiling)
      * running on the CPU. Restores Vulkan afterwards. Returns the bitmap or an error message.
      */
     @Synchronized

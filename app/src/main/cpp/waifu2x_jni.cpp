@@ -147,8 +147,8 @@ Java_eu_kanade_tachiyomi_util_waifu2x_Waifu2x_nativeSetProcessingBackend(
 }
 
 extern "C" JNIEXPORT jstring JNICALL
-Java_eu_kanade_tachiyomi_util_mediatek_MediaTekNpu_nativeInitialize(
-    JNIEnv *env, jobject, jstring model, jstring cache, jstring libraries,
+Java_eu_kanade_tachiyomi_util_litert_LiteRtNpu_nativeInitialize(
+    JNIEnv *env, jobject, jstring model, jstring cache, jstring libraries, jstring label,
     jint scale, jint padding, jboolean cpu_test, jboolean prepare_only) {
   std::lock_guard<std::mutex> lock(g_lock);
 #ifdef NDEBUG
@@ -157,23 +157,25 @@ Java_eu_kanade_tachiyomi_util_mediatek_MediaTekNpu_nativeInitialize(
   const char *m = env->GetStringUTFChars(model, nullptr);
   const char *c = env->GetStringUTFChars(cache, nullptr);
   const char *l = env->GetStringUTFChars(libraries, nullptr);
+  const char *n = env->GetStringUTFChars(label, nullptr);
   std::string error;
   if (prepare_only) {
     // Vendor dispatch libraries may keep global environment state. Release an
     // old model before preparing another; the next reader initialization reloads it.
     litert_backend::shutdown();
-    error = litert_backend::prepare(m, c, l, scale, padding);
+    error = litert_backend::prepare(m, c, l, n, scale, padding);
   }
-  else if (!litert_backend::initialize(m, c, l, scale, padding, cpu_test))
+  else if (!litert_backend::initialize(m, c, l, n, scale, padding, cpu_test))
     error = litert_backend::last_error();
   env->ReleaseStringUTFChars(model, m);
   env->ReleaseStringUTFChars(cache, c);
   env->ReleaseStringUTFChars(libraries, l);
+  env->ReleaseStringUTFChars(label, n);
   return env->NewStringUTF(error.c_str());
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
-Java_eu_kanade_tachiyomi_util_mediatek_MediaTekNpu_nativeIsActive(JNIEnv *, jobject) {
+Java_eu_kanade_tachiyomi_util_litert_LiteRtNpu_nativeIsActive(JNIEnv *, jobject) {
   std::lock_guard<std::mutex> lock(g_lock);
   return litert_backend::is_npu_active() ? JNI_TRUE : JNI_FALSE;
 }

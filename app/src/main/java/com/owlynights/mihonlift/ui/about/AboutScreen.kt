@@ -33,7 +33,7 @@ private val credits = listOf(
     Credit("2xNomosUni SPAN multijpg ldl", "Model by Philip Hofmann (SPAN architecture by Wan et al.); ncnn conversion from mihon_img_upscale", "CC BY 4.0", "https://openmodeldb.info/models/2x-NomosUni-span-multijpg-ldl"),
     Credit("Real-ESRGAN animevideov3", "Models by Xintao Wang et al.", "BSD-3-Clause", "https://github.com/xinntao/Real-ESRGAN"),
     Credit("waifu2x", "CUnet models by nagadomi; ncnn port by nihui", "MIT", "https://github.com/nihui/waifu2x-ncnn-vulkan"),
-    Credit("LiteRT", "MediaTek NPU runtime by Google (with MediaTek NeuroPilot dispatch plugin)", "Apache-2.0", "https://github.com/google-ai-edge/LiteRT"),
+    Credit("LiteRT", "MediaTek and Google Tensor NPU runtime by Google (with the MediaTek NeuroPilot and Google Tensor dispatch plugins)", "Apache-2.0", "https://github.com/google-ai-edge/LiteRT"),
     Credit("Qualcomm AI Runtime (QNN) 2.52", "Qualcomm NPU runtime. Proprietary; redistributed under the Qualcomm license", "Qualcomm AI Runtime license", "https://www.qualcomm.com/developer/software/qualcomm-ai-engine-direct-sdk"),
     Credit("NPU model exports", "FP16 DLC / TFLite conversions of the models above, from mihon_img_upscale", "Same as the source models", "https://github.com/HaoweiLi97/mihon_img_upscale"),
     Credit("Mihon", "Storage layout and design language", "Apache-2.0", "https://github.com/mihonapp/mihon"),

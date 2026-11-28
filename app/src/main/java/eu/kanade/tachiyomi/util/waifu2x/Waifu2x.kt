@@ -5,7 +5,7 @@ package eu.kanade.tachiyomi.util.waifu2x
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
-import eu.kanade.tachiyomi.util.mediatek.MediaTekNpu
+import eu.kanade.tachiyomi.util.litert.LiteRtNpu
 import eu.kanade.tachiyomi.util.qnn.QnnModelContexts
 import eu.kanade.tachiyomi.util.qnn.QualcommHtp
 import java.io.File
@@ -18,7 +18,7 @@ import java.io.File
  * because the JNI symbols in waifu2x_jni.cpp are named after it.
  *
  * Trimmed for MihonLift: models are bundled as assets (no network download fallback),
- * Anime4K / Nose removed. Generic single-file ncnn models (SPAN …) use the fork's W2xEX loader. The NPU backends (Qualcomm QNN, MediaTek LiteRT)
+ * Anime4K / Nose removed. Generic single-file ncnn models (SPAN …) use the fork's W2xEX loader. The NPU backends (Qualcomm QNN; MediaTek and Google Tensor through LiteRT)
  * run *on top of* an initialized ncnn model: [activateNpu] switches the native dispatch, and every
  * ncnn (re)initialization shuts the NPU runtimes down again natively.
  */
@@ -26,7 +26,7 @@ object Waifu2x {
 
     const val PROCESSING_BACKEND_VULKAN = 0
     const val PROCESSING_BACKEND_QUALCOMM_NPU = 1
-    const val PROCESSING_BACKEND_MEDIATEK_NPU = 2
+    const val PROCESSING_BACKEND_LITERT_NPU = 2
 
     /** Native: run nothing (used while an NPU model is being prepared). */
     private const val PROCESSING_BACKEND_BLOCKED = 3
@@ -334,7 +334,7 @@ object Waifu2x {
             val key = "$backend|$modelName|$precision"
             val loaded = npuKey == key && when (backend) {
                 PROCESSING_BACKEND_QUALCOMM_NPU -> isQnnActive()
-                PROCESSING_BACKEND_MEDIATEK_NPU -> MediaTekNpu.isActive()
+                PROCESSING_BACKEND_LITERT_NPU -> LiteRtNpu.isActive()
                 else -> false
             }
             if (loaded) {
@@ -346,7 +346,7 @@ object Waifu2x {
             val ready = runCatching {
                 when (backend) {
                     PROCESSING_BACKEND_QUALCOMM_NPU -> initQnn(context, modelName, padding, precision, retryFailed)
-                    PROCESSING_BACKEND_MEDIATEK_NPU -> MediaTekNpu.initialize(context, modelName, retryFailed)
+                    PROCESSING_BACKEND_LITERT_NPU -> LiteRtNpu.initialize(context, modelName, retryFailed)
                     else -> false
                 }
             }.onFailure { Log.w("Waifu2x", "NPU initialization failed", it) }.getOrDefault(false)
@@ -358,13 +358,13 @@ object Waifu2x {
 
     /**
      * Debug builds only: run the initialized model through LiteRT on the CPU, exercising the same
-     * C API, tiling and JNI path as the MediaTek NPU on devices without one (e.g. the emulator).
+     * C API, tiling and JNI path as the LiteRT NPUs on devices without one (e.g. the emulator).
      */
     fun debugRouteToLiteRtCpu(context: Context, modelName: String): Boolean = synchronized(this) {
         npuKey = null
         nativeSetProcessingBackend(PROCESSING_BACKEND_BLOCKED)
-        val ok = MediaTekNpu.prepareForCpuValidation(context, modelName) != null
-        nativeSetProcessingBackend(if (ok) PROCESSING_BACKEND_MEDIATEK_NPU else PROCESSING_BACKEND_VULKAN)
+        val ok = LiteRtNpu.prepareForCpuValidation(context, modelName) != null
+        nativeSetProcessingBackend(if (ok) PROCESSING_BACKEND_LITERT_NPU else PROCESSING_BACKEND_VULKAN)
         ok
     }
 
