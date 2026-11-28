@@ -35,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -68,10 +69,17 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
     val running = state == WorkInfo.State.RUNNING
     val waiting = state == WorkInfo.State.ENQUEUED || state == WorkInfo.State.BLOCKED
 
+    // Progress within the current page. Never moves backwards on the same page, so the bar
+    // only goes forward; it restarts at 0 when the next page begins.
     var enginePercent by remember { mutableIntStateOf(0) }
+    var percentPage by remember { mutableStateOf<Pair<String?, Int>?>(null) }
     LaunchedEffect(running) {
         while (running) {
-            enginePercent = UpscaleEngine.progressPercent()
+            val p = container.progress.value
+            val key = p.chapterPath to p.page
+            val now = UpscaleEngine.progressPercent()
+            enginePercent = if (key == percentPage) maxOf(enginePercent, now) else now
+            percentPage = key
             delay(250)
         }
     }

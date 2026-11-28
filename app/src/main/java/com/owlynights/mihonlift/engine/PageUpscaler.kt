@@ -49,6 +49,7 @@ class PageUpscaler(private val context: Context) {
 
     fun process(bytes: ByteArray, name: String, settings: AppSettings, isAborted: () -> Boolean = { false }): PageResult {
         val started = System.currentTimeMillis()
+        UpscaleEngine.beginPage()
         val sniffed = ImageFiles.sniff(bytes, min(bytes.size, 32))
         val format = OutputFormat.forPage(name, sniffed, settings.convertPngToWebp)
             ?: return PageResult.Skipped(if (sniffed == "gif" || ImageFiles.extension(name) == "gif") "GIF (animated) kept as is" else "Unknown image format")
@@ -226,8 +227,10 @@ class PageUpscaler(private val context: Context) {
         val output = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = android.graphics.Canvas(output)
         val paint = android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+        val slices = (input.height + SLICE_HEIGHT - 1) / SLICE_HEIGHT
         var y0 = 0
         while (y0 < input.height) {
+            UpscaleEngine.setSlice(y0 / SLICE_HEIGHT, slices)
             if (isAborted()) {
                 output.recycle()
                 return null
@@ -249,6 +252,7 @@ class PageUpscaler(private val context: Context) {
             up.recycle()
             y0 = y1
         }
+        UpscaleEngine.clearSlice()
         return output
     }
 

@@ -348,6 +348,7 @@ object UpscaleEngine {
     fun upscale(input: Bitmap, id: Int = -1): Bitmap? {
         if (!isAvailable) return null
         Waifu2x.prepareProcessing()
+        pageStarted = true
         val result = Waifu2x.process(input, id)
         val npu = activeNpu
         if (result != null || npu == null || Waifu2x.isAbortRequested()) return result
@@ -390,7 +391,34 @@ object UpscaleEngine {
         if (isAvailable) Waifu2x.abortProcessing()
     }
 
-    fun progressPercent(): Int = if (isAvailable) Waifu2x.getProgressPercent().coerceIn(0, 100) else 0
+    /** False between pages: the native counter still holds the previous page's 100 %. */
+    @Volatile private var pageStarted = false
+
+    /** (slice index, slice count) while a tall page goes through in slices. */
+    @Volatile private var slice: IntArray? = null
+
+    /** A new page is about to be processed: report 0 % until its upscale starts. */
+    fun beginPage() {
+        pageStarted = false
+        slice = null
+    }
+
+    /** Progress of a sliced page: [index] of [count] slices; null when done. */
+    fun setSlice(index: Int, count: Int) {
+        slice = intArrayOf(index, count)
+    }
+
+    fun clearSlice() {
+        slice = null
+    }
+
+    /** Progress of the current page, 0..100: across slices for a tall page. */
+    fun progressPercent(): Int {
+        if (!isAvailable || !pageStarted) return 0
+        val raw = Waifu2x.getProgressPercent().coerceIn(0, 100)
+        val s = slice ?: return raw
+        return ((s[0] * 100 + raw) / s[1]).coerceIn(0, 100)
+    }
 
     fun scale(input: Bitmap, width: Int, height: Int): Bitmap? =
         if (isAvailable) Waifu2x.scaleBitmapNative(input, width, height) else null

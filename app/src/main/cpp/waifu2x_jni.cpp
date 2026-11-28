@@ -587,6 +587,8 @@ Java_eu_kanade_tachiyomi_util_waifu2x_Waifu2x_nativeClearAbortProcessing(
     JNIEnv *env, jobject thiz) {
   std::lock_guard<std::mutex> lock(g_lock);
   g_abort_processing.store(false);
+  // Called before every page: start its progress at 0, not at the previous page's 100.
+  g_progress.store(0);
 }
 
 extern "C" JNIEXPORT jboolean JNICALL
