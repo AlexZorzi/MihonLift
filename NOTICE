@@ -1,0 +1,30 @@
+MihonLift
+Copyright 2026 Alex Zorzi
+
+MihonLift's own source code is licensed under the Apache License, Version 2.0
+(see LICENSE). Parts of it are ported from mihon_img_upscale by HaoweiLi97,
+also Apache-2.0: https://github.com/HaoweiLi97/mihon_img_upscale
+
+Third-party components in this repository keep their own licenses:
+
+- ncnn (third_party/ncnn-*), by Tencent: BSD-3-Clause.
+  https://github.com/Tencent/ncnn
+- LiteRT C API headers (third_party/litert-c-*), by Google: Apache-2.0.
+  https://github.com/google-ai-edge/LiteRT
+- Real-CUGAN models (bilibili AI Lab, ncnn port by nihui): MIT.
+  https://github.com/nihui/realcugan-ncnn-vulkan
+- waifu2x CUnet models (nagadomi, ncnn port by nihui): MIT.
+  https://github.com/nihui/waifu2x-ncnn-vulkan
+- Real-ESRGAN animevideov3 models (Xintao Wang et al.): BSD-3-Clause.
+  https://github.com/xinntao/Real-ESRGAN
+- 2xNomosUni SPAN multijpg ldl model, by Philip Hofmann: CC BY 4.0.
+  See app/src/main/assets/span-nomosuni/*/ATTRIBUTION.txt.
+- The DLC / TFLite NPU exports of these models (from mihon_img_upscale) keep
+  the licenses of their source models.
+- app/src/debug/assets/engine-test/test.jpg: a sample manga page used only in
+  debug builds for testing. It is not covered by the Apache License and its
+  copyright belongs to its owner.
+
+Not in this repository, and not covered by this license: the Qualcomm AI
+Runtime SDK and the Samsung Exynos AI LiteCore SDK (proprietary; see their own
+license terms), and the LiteRT Samsung adapters built from them.
