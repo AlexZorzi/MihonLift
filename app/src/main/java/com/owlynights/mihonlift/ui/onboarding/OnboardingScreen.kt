@@ -184,8 +184,8 @@ private fun WelcomePage() {
             icon = Icons.Outlined.CloudOff,
             title = "Works offline, no server",
             body = "Every page is upscaled on your phone with built-in models. There is no MihonLift server or account, " +
-                "and your manga never leaves the device. The internet is only used for library covers and, " +
-                "if you allow it, anonymous statistics.",
+                "and your manga never leaves the device. The internet is only used for library covers, " +
+                "checking for app updates and, if you allow it, anonymous statistics.",
         ) {}
     }
 }

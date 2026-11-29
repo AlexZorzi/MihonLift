@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
@@ -313,6 +314,13 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 checked = s.analyticsEnabled,
                 icon = Icons.Outlined.Insights,
             ) { scope.launch { repo.setAnalyticsEnabled(it) } }
+            SwitchPreference(
+                title = "Check for updates",
+                subtitle = "Once a day, asks GitHub whether a newer release exists, and notifies you. " +
+                    "Nothing is downloaded or installed without you.",
+                checked = s.checkForUpdates,
+                icon = Icons.Outlined.SystemUpdate,
+            ) { scope.launch { repo.setCheckForUpdates(it) } }
 
             PreferenceHeader("Appearance")
             ListPreference(

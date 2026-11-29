@@ -26,6 +26,12 @@ class MihonLiftApp : Application() {
                 Analytics.setEnabled(this@MihonLiftApp, it)
             }
         }
+        // Daily update check, while enabled in Settings (release builds only).
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            container.settings.settings.map { it.checkForUpdates }.distinctUntilChanged().collect { on ->
+                com.owlynights.mihonlift.update.UpdateWorker.schedule(this@MihonLiftApp, on)
+            }
+        }
         // Watch for new Mihon downloads only while auto-upscale is on.
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             container.settings.settings.map { it.autoUpscaleNewDownloads && it.treeUri != null }.distinctUntilChanged().collect { on ->

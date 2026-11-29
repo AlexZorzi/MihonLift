@@ -79,6 +79,8 @@ data class AppSettings(
     val themeMode: Int = 0,
     /** Anonymous usage statistics and crash reports. On by default; asked on first run. */
     val analyticsEnabled: Boolean = true,
+    /** Check GitHub for a new release once a day (release builds only). */
+    val checkForUpdates: Boolean = true,
 ) {
     val engineConfig: EngineConfig
         get() = EngineConfig(model, scale, noise, precision, tileSize, tileSleepMs, backend)
@@ -167,6 +169,7 @@ class SettingsRepository(private val context: Context) {
         val onboardingDone = booleanPreferencesKey("onboarding_done")
         val themeMode = intPreferencesKey("theme_mode")
         val analytics = booleanPreferencesKey("analytics_enabled")
+        val checkForUpdates = booleanPreferencesKey("check_for_updates")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -200,6 +203,7 @@ class SettingsRepository(private val context: Context) {
             onboardingDone = p[Keys.onboardingDone] ?: false,
             themeMode = p[Keys.themeMode] ?: 0,
             analyticsEnabled = p[Keys.analytics] ?: d.analyticsEnabled,
+            checkForUpdates = p[Keys.checkForUpdates] ?: d.checkForUpdates,
         )
     }
 
@@ -233,6 +237,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setAutoUpscale(v: Boolean) = edit { it[Keys.autoUpscale] = v }
     suspend fun setThemeMode(v: Int) = edit { it[Keys.themeMode] = v }
     suspend fun setAnalyticsEnabled(v: Boolean) = edit { it[Keys.analytics] = v }
+    suspend fun setCheckForUpdates(v: Boolean) = edit { it[Keys.checkForUpdates] = v }
 
     suspend fun setSourceExcluded(source: String, excluded: Boolean) = edit {
         val cur = it[Keys.excludedSources] ?: emptySet()

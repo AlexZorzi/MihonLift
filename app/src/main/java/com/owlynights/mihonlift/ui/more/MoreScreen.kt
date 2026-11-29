@@ -73,6 +73,7 @@ fun MoreScreen(
         HorizontalDivider()
         TextPreference("Settings", icon = Icons.Outlined.Settings, onClick = onSettings)
         TextPreference("Engine test", subtitle = "Upscale a single picture to check speed and quality", icon = Icons.Outlined.Memory, onClick = onEngine)
+        com.owlynights.mihonlift.ui.update.UpdatePreference()
         TextPreference("About", icon = Icons.Outlined.Info, onClick = onAbout)
     }
 }

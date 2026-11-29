@@ -132,9 +132,11 @@ object WorkScheduler {
 object Notifications {
     const val CHANNEL_UPSCALE = "upscale"
     const val CHANNEL_DONE = "upscale_done"
+    const val CHANNEL_UPDATES = "updates"
     const val ID_PROGRESS = 1001
     const val ID_DONE = 1002
     const val ID_QUEUED = 1003
+    const val ID_UPDATE = 1004
 
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -144,6 +146,7 @@ object Notifications {
             },
         )
         nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Upscale finished", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     fun contentIntent(context: Context): PendingIntent = PendingIntent.getActivity(
