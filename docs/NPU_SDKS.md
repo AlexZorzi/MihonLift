@@ -46,8 +46,11 @@ encrypted with AES-256 (GPG). [`scripts/npu-sdks.sh`](../scripts/npu-sdks.sh) ma
   them in `third_party/`.
 
 The password is given as `NPU_SDKS_PASSWORD` (or a file in `NPU_SDKS_PASSWORD_FILE`). The archive
-is kept at a private link; the [release workflow](../.github/workflows/release.yml) gets the link
-and password from the `NPU_SDKS_URL` and `NPU_SDKS_PASSWORD` secrets. It then builds, checks that
+is kept on the maintainer's [copyparty](https://github.com/9001/copyparty) server, in a share
+protected by the same password:
+`https://copyparty.owlynights.com/share/mihonlift-ci/mihonlift-npu-sdks.tar.gz.gpg`. The
+[release workflow](../.github/workflows/release.yml) downloads it with the password from the
+`NPU_SDKS_PASSWORD` secret (sent in copyparty's `PW` header, so it never appears in a URL). It then builds, checks that
 the Qualcomm and Samsung libraries are in the APK, signs it, and removes the files from the runner.
 
 Anyone with the same vendor downloads can run `pack` and get the same files: compare with
@@ -58,7 +61,10 @@ Anyone with the same vendor downloads can run `pack` and get the same files: com
 Either unpack the archive:
 
 ```sh
-NPU_SDKS_PASSWORD=... scripts/npu-sdks.sh unpack mihonlift-npu-sdks.tar.gz.gpg
+export NPU_SDKS_PASSWORD=...
+curl -fL -H "PW: $NPU_SDKS_PASSWORD" -o mihonlift-npu-sdks.tar.gz.gpg \
+  https://copyparty.owlynights.com/share/mihonlift-ci/mihonlift-npu-sdks.tar.gz.gpg
+scripts/npu-sdks.sh unpack mihonlift-npu-sdks.tar.gz.gpg
 ```
 
 or download the SDKs from Qualcomm and Samsung yourself, extract the files in the table into

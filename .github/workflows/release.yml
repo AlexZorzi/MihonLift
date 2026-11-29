@@ -4,8 +4,7 @@
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   KEYSTORE_BASE64     base64 of the release keystore
 #   KEYSTORE_PASSWORD   its password (store and key)
-#   NPU_SDKS_URL        direct download link to mihonlift-npu-sdks.tar.gz.gpg (keep it private)
-#   NPU_SDKS_PASSWORD   the password that archive is encrypted with
+#   NPU_SDKS_PASSWORD   password of the NPU archive: opens the copyparty share and decrypts it
 name: Release build
 
 on:
@@ -55,15 +54,17 @@ jobs:
       - name: Install the NDK and CMake
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
 
-      # Downloads the encrypted archive, then scripts/npu-sdks.sh decrypts it, checks every file
-      # against scripts/npu-sdks.sha256 (the committed list) and places them in third_party/.
+      # Downloads the encrypted archive from the maintainer's copyparty share (password-protected:
+      # the password goes in copyparty's PW header, not the URL), then scripts/npu-sdks.sh decrypts
+      # it, checks every file against scripts/npu-sdks.sha256 (the committed list) and places them
+      # in third_party/.
       - name: Qualcomm and Samsung NPU files
         env:
-          NPU_SDKS_URL: ${{ secrets.NPU_SDKS_URL }}
+          NPU_SDKS_URL: https://copyparty.owlynights.com/share/mihonlift-ci/mihonlift-npu-sdks.tar.gz.gpg
           NPU_SDKS_PASSWORD: ${{ secrets.NPU_SDKS_PASSWORD }}
         run: |
-          [ -n "$NPU_SDKS_URL" ] && [ -n "$NPU_SDKS_PASSWORD" ] || { echo "::error::Set the NPU_SDKS_URL and NPU_SDKS_PASSWORD secrets"; exit 1; }
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/npu-sdks.tar.gz.gpg" "$NPU_SDKS_URL"
+          [ -n "$NPU_SDKS_PASSWORD" ] || { echo "::error::Set the NPU_SDKS_PASSWORD secret"; exit 1; }
+          curl -fsSL --retry 3 -H "PW: $NPU_SDKS_PASSWORD" -o "$RUNNER_TEMP/npu-sdks.tar.gz.gpg" "$NPU_SDKS_URL"
           bash scripts/npu-sdks.sh unpack "$RUNNER_TEMP/npu-sdks.tar.gz.gpg"
           rm -f "$RUNNER_TEMP/npu-sdks.tar.gz.gpg"
 
