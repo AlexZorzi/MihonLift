@@ -1,0 +1,124 @@
+# Builds the signed release APK when a GitHub release is published, and attaches it to the release.
+# How the proprietary NPU files get into the build: docs/NPU_SDKS.md.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   KEYSTORE_BASE64     base64 of the release keystore
+#   KEYSTORE_PASSWORD   its password (store and key)
+#   NPU_SDKS_URL        direct download link to mihonlift-npu-sdks.tar.gz.gpg (keep it private)
+#   NPU_SDKS_PASSWORD   the password that archive is encrypted with
+name: Release build
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to build (MAJOR.MINOR.PATCH). Manual runs keep the APK as a workflow artifact.
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Version from the tag
+        id: version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          INPUT: ${{ github.event.inputs.version }}
+        run: |
+          v="${INPUT:-$TAG}"
+          v="${v#v}"
+          if ! [[ "$v" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
+            echo "::error::Version '$v' must be MAJOR.MINOR.PATCH (a tag like v1.2.3), each 0-99"
+            exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Install the NDK and CMake
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "cmake;3.22.1" > /dev/null
+
+      # Downloads the encrypted archive, then scripts/npu-sdks.sh decrypts it, checks every file
+      # against scripts/npu-sdks.sha256 (the committed list) and places them in third_party/.
+      - name: Qualcomm and Samsung NPU files
+        env:
+          NPU_SDKS_URL: ${{ secrets.NPU_SDKS_URL }}
+          NPU_SDKS_PASSWORD: ${{ secrets.NPU_SDKS_PASSWORD }}
+        run: |
+          [ -n "$NPU_SDKS_URL" ] && [ -n "$NPU_SDKS_PASSWORD" ] || { echo "::error::Set the NPU_SDKS_URL and NPU_SDKS_PASSWORD secrets"; exit 1; }
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/npu-sdks.tar.gz.gpg" "$NPU_SDKS_URL"
+          bash scripts/npu-sdks.sh unpack "$RUNNER_TEMP/npu-sdks.tar.gz.gpg"
+          rm -f "$RUNNER_TEMP/npu-sdks.tar.gz.gpg"
+
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Set the KEYSTORE_BASE64 and KEYSTORE_PASSWORD secrets"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+          {
+            echo "storeFile=$RUNNER_TEMP/release.jks"
+            echo "storePassword=$KEYSTORE_PASSWORD"
+            echo "keyAlias=mihonlift"
+            echo "keyPassword=$KEYSTORE_PASSWORD"
+          } > keystore.properties
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: bash ./gradlew --no-configuration-cache :app:assembleRelease -PreleaseVersion="$VERSION"
+
+      - name: Check the APK
+        id: apk
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          apk="MihonLift-$VERSION.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          # A release must never silently lose the Snapdragon or Exynos NPU.
+          for lib in libQnnHtp.so libQnnModelDlc.so libLiteRtCompilerPlugin_Samsung.so libLiteRtDispatch_Samsung.so libgraph_wrapper.so; do
+            unzip -l "$apk" "lib/arm64-v8a/$lib" > /dev/null || { echo "::error::$lib is missing from the APK"; exit 1; }
+          done
+          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
+          "$apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate (DN|SHA-256)"
+          sha256sum "$apk" > "$apk.sha256"
+          echo "file=$apk" >> "$GITHUB_OUTPUT"
+
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          APK: ${{ steps.apk.outputs.file }}
+        run: gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
+
+      - name: Keep as an artifact (manual runs)
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.file }}
+          path: |
+            ${{ steps.apk.outputs.file }}
+            ${{ steps.apk.outputs.file }}.sha256
+
+      - name: Remove the key and the NPU files from the runner
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/release.jks" keystore.properties third_party/qairt-* third_party/exynos-ai-litecore-* third_party/litert-samsung-*

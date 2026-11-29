@@ -47,6 +47,16 @@ val stageExynosRuntime = if (exynosSdk != null && litertSamsung != null) {
     null
 }
 
+// Release version from CI: -PreleaseVersion=1.2.3 (the tag without "v"). versionCode is derived
+// from it (1.2.3 -> 10203) so every release installs as an update over the last one.
+val releaseVersion: String? = providers.gradleProperty("releaseVersion").orNull?.removePrefix("v")
+fun versionCodeOf(v: String): Int {
+    val parts = v.substringBefore('-').split('.').map { it.toIntOrNull() ?: error("Bad version '$v': use MAJOR.MINOR.PATCH") }
+    require(parts.size in 1..3 && parts.all { it in 0..99 }) { "Bad version '$v': use MAJOR.MINOR.PATCH, each 0-99" }
+    val (major, minor, patch) = parts + List(3 - parts.size) { 0 }
+    return (major * 10000 + minor * 100 + patch).coerceAtLeast(1)
+}
+
 // Release signing: keystore.properties (git-ignored) in the project, else the one next to the
 // keystore in ~/.android/keystores. Keys: storeFile, storePassword, keyAlias, keyPassword.
 // Without either, release builds are unsigned.
@@ -66,8 +76,8 @@ android {
         applicationId = "com.owlynights.mihonlift"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = releaseVersion?.let(::versionCodeOf) ?: 1
+        versionName = releaseVersion ?: "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -180,7 +190,8 @@ dependencies {
     // NPU runtimes (arm64). Qualcomm HTP via QNN; MediaTek (NeuroPilot) and Google Tensor via LiteRT.
     // The LiteRT vendor runtimes must match the litert version.
     // Native libraries only (dlopen from C++); runtimeOnly keeps their Kotlin APIs off the compile classpath.
-    runtimeOnly(libs.qnn.runtime)
+    // Only with the QAIRT SDK: without it the QNN code isn't compiled and ~74 MB of runtime would be dead weight.
+    if (qnnSdkDir != null) runtimeOnly(libs.qnn.runtime)
     runtimeOnly(libs.litert)
     runtimeOnly(libs.litert.npu.mediatek)
     runtimeOnly(libs.litert.npu.google.tensor)
