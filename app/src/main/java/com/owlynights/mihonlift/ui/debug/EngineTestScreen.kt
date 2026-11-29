@@ -110,6 +110,9 @@ private data class TestRun(val title: String, val detail: String, val ok: Boolea
 /** One cell of the model comparison. */
 private data class ModelResult(val title: String, val detail: String, val bitmap: Bitmap?)
 
+/** Sample page in debug builds only (app/src/debug/assets); release builds start with no image. */
+private const val SAMPLE_ASSET = "engine-test/test.jpg"
+
 /** Longest side of the center crop the comparison runs on (keeps 5 models x 4x within memory). */
 private const val COMPARE_CROP = 1024
 
@@ -150,6 +153,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
 
     var input by remember { mutableStateOf<Bitmap?>(null) }
+    /** True while [input] is the bundled sample page (debug builds), not one the user picked. */
+    var inputIsSample by remember { mutableStateOf(false) }
     var output by remember { mutableStateOf<Bitmap?>(null) }
     /** File name for [output]: the model and scale it was made with. */
     var outputName by remember { mutableStateOf("") }
@@ -182,6 +187,21 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     LaunchedEffect(Unit) {
+        // Debug builds ship a sample page (app/src/debug/assets): start with it so a test is one tap.
+        if (input == null) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    context.assets.open(SAMPLE_ASSET).use { it.readBytes() }.let { bytes ->
+                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, _, _ ->
+                            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                        }
+                    }
+                }.getOrNull()
+            }?.let {
+                input = it
+                inputIsSample = true
+            }
+        }
         resetFromSettings()
         loaded = true
         deviceNpu = withContext(Dispatchers.IO) { UpscaleEngine.deviceNpu(context) }
@@ -203,6 +223,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         scope.launch {
             output = null
             status = null
+            inputIsSample = false
             input = withContext(Dispatchers.IO) {
                 runCatching {
                     ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, _, _ ->
@@ -359,7 +380,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
             PreferenceHeader("Image")
             TextPreference(
                 title = "Test image",
-                subtitle = input?.let { "${it.width}×${it.height} px · tap to change" } ?: "None. Tap to pick one (a manga page works best)",
+                subtitle = input?.let { "${if (inputIsSample) "Sample page · " else ""}${it.width}×${it.height} px · tap to change" }
+                    ?: "None. Tap to pick one (a manga page works best)",
                 icon = Icons.Outlined.Image,
                 onClick = { if (!busy) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
