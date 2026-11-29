@@ -43,6 +43,9 @@ public:
   int scale;
   int tilesize;
   int prepadding;
+  // Real-CUGAN 4x models output a residual: the final pixel is the model output plus the input pixel
+  // at (x / 4, y / 4), as in realcugan-ncnn-vulkan's realcugan_4x_postproc. 0 = plain output.
+  int residual_scale = 0;
   std::atomic<int> *progress_ptr = nullptr;
   std::atomic<int> *ui_busy_ptr = nullptr;
   std::atomic<bool> *should_abort_ptr = nullptr;

@@ -682,7 +682,7 @@ int Waifu2x::process_gpu(const ncnn::Mat &packed_input, void *out_pixels,
         bindings[0] = output_tile_gpu;
         bindings[1] = output_gpu;
         bindings[2] = input_gpu;
-        std::vector<ncnn::vk_constant_type> constants(16);
+        std::vector<ncnn::vk_constant_type> constants(17);
         constants[0].i = output_tile_gpu.w;
         constants[1].i = output_tile_gpu.h;
         constants[2].i = output_tile_gpu.cstep;
@@ -699,6 +699,7 @@ int Waifu2x::process_gpu(const ncnn::Mat &packed_input, void *out_pixels,
         constants[13].i = input_gpu.h;
         constants[14].i = input_has_alpha ? 1 : 0;
         constants[15].i = is_grayscale ? 1 : 0;
+        constants[16].i = residual_scale;
         ncnn::VkMat dispatcher;
         dispatcher.w = copy_w;
         dispatcher.h = copy_h;
@@ -1062,7 +1063,8 @@ int Waifu2x::process(const ncnn::Mat &inimage, void *out_pixels, int out_stride,
 #if defined(__ARM_NEON) || defined(__ARM_NEON__)
           const float32x4_t scale_255 = vdupq_n_f32(255.f);
           const float32x4_t gray_scale = vdupq_n_f32(1.f / 3.f);
-          for (; !guard_tile && j + 8 <= copy_w; j += 8) {
+          // The residual (Real-CUGAN 4x) is added in the scalar loop below.
+          for (; !guard_tile && residual_scale == 0 && j + 8 <= copy_w; j += 8) {
             float32x4_t r0 = vmulq_f32(vld1q_f32(ptr_r + j), scale_255);
             float32x4_t r1 = vmulq_f32(vld1q_f32(ptr_r + j + 4), scale_255);
             float32x4_t g0 = vmulq_f32(vld1q_f32(ptr_g + j), scale_255);
@@ -1123,6 +1125,15 @@ int Waifu2x::process(const ncnn::Mat &inimage, void *out_pixels, int out_stride,
               b = sample(tile_b);
               g = sample(tile_g);
               r = sample(tile_r);
+            }
+
+            if (residual_scale > 0) {
+              // Real-CUGAN 4x: model output + input pixel at (x / 4, y / 4), before clamping.
+              const int sx = std::min(w - 1, (out_x + j) / residual_scale);
+              const int sy = std::min(h - 1, dst_y / residual_scale);
+              r += in_r[sy * w + sx];
+              g += in_g[sy * w + sx];
+              b += in_b[sy * w + sx];
             }
 
             if (is_grayscale) {

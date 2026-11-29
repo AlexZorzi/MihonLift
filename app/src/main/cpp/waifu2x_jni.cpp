@@ -740,6 +740,8 @@ Java_eu_kanade_tachiyomi_util_waifu2x_Waifu2x_nativeInitRealCugan(
     g_waifu2x->prepadding = 14;
   else if (scale_level == 4)
     g_waifu2x->prepadding = 19;
+  // The 4x models predict only the difference to the (nearest-upscaled) input.
+  g_waifu2x->residual_scale = scale_level == 4 ? 4 : 0;
 
   int ret = g_waifu2x->load(param_file, bin_file);
 

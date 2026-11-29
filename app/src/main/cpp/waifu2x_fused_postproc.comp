@@ -35,6 +35,8 @@ layout(push_constant) uniform parameter {
     int alphah;
     int has_alpha;
     int grayscale;
+    // Real-CUGAN 4x: add the input pixel at (output / residual_scale); 0 = model output as is.
+    int residual_scale;
 } p;
 
 void main() {
@@ -49,6 +51,14 @@ void main() {
         float(bottom_blob_data[p.cstep + sy * p.w + sx]),
         float(bottom_blob_data[sy * p.w + sx])
     );
+    if (p.residual_scale > 0) {
+        // Nearest input pixel, like realcugan-ncnn-vulkan's realcugan_4x_postproc. packed_input holds
+        // the original RGBA8 pixels (R in the low byte).
+        int ix = clamp((gx + p.offset_x) / p.residual_scale, 0, p.alphaw - 1);
+        int iy = clamp((gy + p.offset_y) / p.residual_scale, 0, p.alphah - 1);
+        uint px = floatBitsToUint(packed_input_data[iy * p.alphaw + ix]);
+        rgb += vec3(float(px & 255u), float((px >> 8) & 255u), float((px >> 16) & 255u)) / 255.0;
+    }
     if (p.grayscale != 0) {
         rgb = vec3((rgb.r + rgb.g + rgb.b) / 3.0);
     }
