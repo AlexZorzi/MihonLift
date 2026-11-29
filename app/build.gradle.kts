@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -44,6 +46,14 @@ val stageExynosRuntime = if (exynosSdk != null && litertSamsung != null) {
 } else {
     null
 }
+
+// Release signing: keystore.properties (git-ignored) in the project, else the one next to the
+// keystore in ~/.android/keystores. Keys: storeFile, storePassword, keyAlias, keyPassword.
+// Without either, release builds are unsigned.
+val signingProps = listOf(
+    rootProject.file("keystore.properties"),
+    File(System.getProperty("user.home"), ".android/keystores/mihonlift-release.properties"),
+).firstOrNull { it.isFile }?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
 android {
     namespace = "com.owlynights.mihonlift"
@@ -106,8 +116,20 @@ android {
         }
     }
 
+    signingConfigs {
+        if (signingProps != null) {
+            create("release") {
+                storeFile = file(signingProps.getProperty("storeFile"))
+                storePassword = signingProps.getProperty("storePassword")
+                keyAlias = signingProps.getProperty("keyAlias")
+                keyPassword = signingProps.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfigs.findByName("release")?.let { signingConfig = it }
             optimization {
                 enable = false
             }

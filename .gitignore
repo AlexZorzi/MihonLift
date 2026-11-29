@@ -25,3 +25,8 @@ local.properties
 /third_party/exynos-ai-litecore-*
 # LiteRT Samsung adapters built locally against that SDK's headers
 /third_party/litert-samsung-*
+
+# Release signing: never commit keys or their passwords
+/keystore.properties
+*.jks
+*.keystore
