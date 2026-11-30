@@ -38,8 +38,16 @@ interface BackupStore {
     /** Chapter-level entries ("source/manga/chapter" folder or "source/manga/chapter.cbz" file). */
     fun listChapters(): List<String>
 
+    /** Small file directly in the backup root (e.g. the settings copy); null if missing. */
+    fun readMeta(name: String): ByteArray?
+
+    fun writeMeta(name: String, bytes: ByteArray)
+
     companion object {
         const val DIR_NAME = "MihonLift-originals"
+
+        /** MihonLift settings, mirrored here so a reinstall can offer to restore them. */
+        const val SETTINGS_FILE = ".mihonlift-settings.json"
 
         fun create(context: Context, location: MihonLocation): BackupStore =
             if (location.pickedStorageRoot) {
@@ -89,6 +97,18 @@ class FileBackupStore(private val dir: File) : BackupStore {
     }
 
     override fun usage(): Long = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+
+    override fun readMeta(name: String): ByteArray? = File(dir, name).takeIf { it.isFile }?.readBytes()
+
+    override fun writeMeta(name: String, bytes: ByteArray) {
+        dir.mkdirs()
+        val tmp = File(dir, "$name.part")
+        tmp.writeBytes(bytes)
+        if (!tmp.renameTo(File(dir, name))) {
+            File(dir, name).delete()
+            tmp.renameTo(File(dir, name))
+        }
+    }
 
     override fun listChapters(): List<String> = buildList {
         dir.listFiles()?.filter { it.isDirectory }?.forEach { source ->
@@ -175,6 +195,18 @@ class SafBackupStore(private val tree: SafTree, private val storageRootId: Strin
         } catch (e: Exception) {
             0L
         }
+    }
+
+    override fun readMeta(name: String): ByteArray? {
+        val root = rootId(create = false) ?: return null
+        val doc = tree.child(root, name)?.takeIf { !it.isDirectory } ?: return null
+        return tree.openInput(doc.documentId).use { it.readBytes() }
+    }
+
+    override fun writeMeta(name: String, bytes: ByteArray) {
+        val root = rootId(create = true)!!
+        val doc = tree.child(root, name) ?: tree.createFile(root, name)
+        tree.openOutputTruncate(doc.documentId).use { it.write(bytes) }
     }
 
     override fun listChapters(): List<String> {

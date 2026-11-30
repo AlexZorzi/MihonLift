@@ -269,4 +269,66 @@ class SettingsRepository(private val context: Context) {
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.dataStore.edit { block(it) }
     }
+
+    // ------------------------------------------------------------ settings copy (reinstall)
+
+    /**
+     * Every stored setting except the ones tied to this installation, as JSON values tagged with
+     * their type. Mirrored to the Mihon folder so a reinstall can restore them (see AppContainer).
+     */
+    val exportableValues: Flow<String> = context.dataStore.data.map { valuesJson(it).toString() }
+
+    private fun valuesJson(p: Preferences): JSONObject {
+        val values = JSONObject()
+        for ((key, v) in p.asMap()) {
+            if (key.name in NOT_EXPORTED) continue
+            val entry = when (v) {
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Set<*> -> JSONObject().put("t", "ss").put("v", org.json.JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            values.put(key.name, entry)
+        }
+        return values
+    }
+
+    fun settingsCopy(valuesJson: String): JSONObject = JSONObject()
+        .put("app", "MihonLift")
+        .put("format", 1)
+        .put("appVersion", com.owlynights.mihonlift.BuildConfig.VERSION_NAME)
+        .put("savedAt", System.currentTimeMillis())
+        .put("values", JSONObject(valuesJson))
+
+    /** Applies a settings copy written by [settingsCopy]; unknown or mistyped entries are skipped. */
+    suspend fun importCopy(copy: JSONObject) {
+        val values = copy.optJSONObject("values") ?: return
+        edit { prefs ->
+            for (name in values.keys()) {
+                if (name in NOT_EXPORTED) continue
+                val e = values.optJSONObject(name) ?: continue
+                runCatching {
+                    when (e.getString("t")) {
+                        "b" -> prefs[booleanPreferencesKey(name)] = e.getBoolean("v")
+                        "i" -> prefs[intPreferencesKey(name)] = e.getInt("v")
+                        "l" -> prefs[androidx.datastore.preferences.core.longPreferencesKey(name)] = e.getLong("v")
+                        "f" -> prefs[androidx.datastore.preferences.core.floatPreferencesKey(name)] = e.getDouble("v").toFloat()
+                        "s" -> prefs[stringPreferencesKey(name)] = e.getString("v")
+                        "ss" -> {
+                            val arr = e.getJSONArray("v")
+                            prefs[stringSetPreferencesKey(name)] = (0 until arr.length()).map { arr.getString(it) }.toSet()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        /** Tied to this installation / asked again on first run: never copied between installs. */
+        private val NOT_EXPORTED = setOf("tree_uri", "onboarding_done", "analytics_enabled")
+    }
 }

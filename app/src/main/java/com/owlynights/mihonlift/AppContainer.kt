@@ -19,6 +19,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -63,6 +67,44 @@ class AppContainer(val context: Context) {
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private suspend fun <T> detached(block: suspend () -> T): T = appScope.async { block() }.await()
+
+    init {
+        startSettingsMirror()
+    }
+
+    /**
+     * Mirrors the settings next to the backups in the Mihon folder, so a reinstall can restore them.
+     * Only once onboarding is done: until then the folder may hold a previous install's copy that
+     * the user hasn't decided about yet.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun startSettingsMirror() {
+        appScope.launch {
+            combine(settings.exportableValues, settings.settings) { values, s -> if (s.onboardingDone && s.treeUri != null) values else null }
+                .distinctUntilChanged()
+                .debounce(3_000)
+                .collect { values ->
+                    if (values == null) return@collect
+                    runCatching { chapterIo()?.writeSettingsCopy(settings.settingsCopy(values)) }
+                        .onFailure { android.util.Log.w("AppContainer", "Could not save the settings copy", it) }
+                }
+        }
+    }
+
+    /** What an earlier MihonLift installation left in a Mihon folder (shown during setup). */
+    data class PreviousInstall(val backedUpChapters: Int, val settingsCopy: org.json.JSONObject?) {
+        val savedAt: Long get() = settingsCopy?.optLong("savedAt") ?: 0L
+        val isEmpty: Boolean get() = backedUpChapters == 0 && settingsCopy == null
+    }
+
+    suspend fun previousInstall(treeUri: Uri): PreviousInstall? = withContext(Dispatchers.IO) {
+        runCatching {
+            val loc = MihonLocation.resolve(context, treeUri) ?: return@runCatching null
+            val store = BackupStore.create(context, loc)
+            val copy = runCatching { store.readMeta(BackupStore.SETTINGS_FILE)?.let { org.json.JSONObject(it.decodeToString()) } }.getOrNull()
+            PreviousInstall(runCatching { store.listChapters().size }.getOrDefault(0), copy).takeUnless { it.isEmpty }
+        }.getOrNull()
+    }
 
     /** Held while a chapter is being written (worker) or restored (UI), so they never overlap. */
     val writeLock = Mutex()
@@ -138,6 +180,12 @@ class AppContainer(val context: Context) {
                 val io = chapterIo()!!
                 val r = LibraryScanner(db).scan(loc, io, s)
                 _scan.update { ScanState(false, r, null, System.currentTimeMillis()) }
+                if (r.redownloadedPaths.isNotEmpty()) {
+                    // Mihon downloaded these chapters again: the old originals must never be mistaken
+                    // for the new ones. Wait for the write lock (fair, so before the worker's next
+                    // chapter) without holding up the scan.
+                    appScope.launch { writeLock.withLock { io.deleteBackups(r.redownloadedPaths) } }
+                }
                 // Never while a chapter is being written or restored (the worker holds writeLock for a
                 // whole chapter, and may itself be the caller): skip, the next scan cleans up.
                 if (s.deleteOrphanBackups && writeLock.tryLock()) {

@@ -91,6 +91,36 @@ class ChapterIo(
         null
     }
 
+    /** Our marker inside a CBZ, read from the end of the zip only (no copy of the archive). */
+    fun readCbzMarker(documentId: String): JSONObject? = try {
+        tree.openReadFd(documentId).use { pfd ->
+            java.io.FileInputStream(pfd.fileDescriptor).channel.use { ch ->
+                ZipTail.readEntry(ch, ImageFiles.MARKER_NAME)?.let { JSONObject(it.decodeToString()) }
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Chapter-level entries in the originals backup ("source/manga/chapter[.cbz]"). */
+    fun backedUpChapters(): Set<String> = runCatching { backups.listChapters().toHashSet() }.getOrDefault(emptySet())
+
+    /** Deletes the backed-up originals of these chapters (stale after Mihon re-downloaded them). */
+    fun deleteBackups(relPaths: Collection<String>) {
+        for (rel in relPaths) {
+            runCatching { backups.delete(rel) }
+            originalsDir(rel).deleteRecursively()
+        }
+    }
+
+    /** MihonLift settings mirrored next to the backups (see SettingsRepository.exportJson). */
+    fun readSettingsCopy(): JSONObject? =
+        runCatching { backups.readMeta(BackupStore.SETTINGS_FILE)?.let { JSONObject(it.decodeToString()) } }.getOrNull()
+
+    fun writeSettingsCopy(json: JSONObject) {
+        backups.writeMeta(BackupStore.SETTINGS_FILE, json.toString(2).toByteArray())
+    }
+
     // ------------------------------------------------------------------ upscale
 
     suspend fun upscale(chapter: ChapterEntity, settings: AppSettings, ctl: ProcessControl): ChapterOutcome = try {
@@ -125,13 +155,16 @@ class ChapterIo(
         val journal = pageDao.forChapter(ch.relPath).associateBy { it.origName }.toMutableMap()
 
         if (journal.isEmpty()) {
-            readFolderMarker(dir.documentId)?.let { marker ->
-                // Database lost but the chapter carries our marker: never upscale an upscaled page.
-                // With backups we can rebuild the journal (stale, so pages are redone from the originals).
-                val backed = backups.list(ch.relPath)
-                if (backed.isEmpty()) {
+            // No journal (new install, database lost): the backups are the truth. Pages backed up by an
+            // earlier run were overwritten with upscaled versions, even if that run stopped before
+            // writing the marker, so they must be redone from the backup, never from the live file.
+            val backed = backups.list(ch.relPath)
+            if (backed.isEmpty()) {
+                readFolderMarker(dir.documentId)?.let { marker ->
+                    // Upscaled without backups: never upscale an upscaled page.
                     return ChapterOutcome.AlreadyUpscaled(marker.optString("configHash").ifEmpty { null }, fingerprint(live), hasBackup = false)
                 }
+            } else {
                 for ((name, size) in backed) {
                     val base = name.substringBeforeLast('.')
                     val liveName = liveByName.keys.firstOrNull { it == name }

@@ -30,3 +30,6 @@ local.properties
 /keystore.properties
 *.jks
 *.keystore
+
+# Release keystore (base64 copy)
+/keystore.base64

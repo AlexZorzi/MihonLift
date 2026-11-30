@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.CollectionsBookmark
 import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.material.icons.outlined.LocalCafe
 import androidx.compose.material.icons.outlined.Lock
@@ -68,6 +69,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -376,6 +378,12 @@ private fun SetupPage(container: AppContainer) {
     }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationsGranted = it }
     val picker = rememberFolderPicker { uri -> scope.launch { check = checkPickedFolder(container, uri) } }
+    // Data an earlier installation left in the picked folder (settings copy, backups).
+    var previous by remember { mutableStateOf<AppContainer.PreviousInstall?>(null) }
+    var restoreSettings by remember { mutableStateOf(true) }
+    LaunchedEffect(check) {
+        previous = (check as? FolderCheck.Ok)?.let { container.previousInstall(it.uri) }
+    }
 
     PageColumn {
         PageHeader(Icons.Outlined.Tune, "Set up", "Three quick things and you're ready.")
@@ -393,6 +401,35 @@ private fun SetupPage(container: AppContainer) {
             }
             Button(onClick = { picker.launch(null) }, modifier = Modifier.padding(top = 8.dp)) {
                 Text(if (check is FolderCheck.Ok) "Pick another folder" else "Select a folder")
+            }
+        }
+
+        previous?.let { prev ->
+            val found = buildList {
+                if (prev.backedUpChapters > 0) add("${prev.backedUpChapters} chapters with saved originals")
+                if (prev.settingsCopy != null) {
+                    add("settings from " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(prev.savedAt)))
+                }
+            }.joinToString(" and ")
+            StepCard(
+                icon = Icons.Outlined.History,
+                title = "Welcome back",
+                body = "This folder was used by MihonLift before: $found. Chapters it already upscaled are " +
+                    "recognized, and their originals can still be restored.",
+            ) {
+                if (prev.settingsCopy != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Restore my settings", style = MaterialTheme.typography.bodyLarge)
+                            Text(
+                                "Model, output, backups and background settings. Replaces the backup choice below.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(checked = restoreSettings, onCheckedChange = { restoreSettings = it })
+                    }
+                }
             }
         }
 
@@ -433,6 +470,9 @@ private fun SetupPage(container: AppContainer) {
                 scope.launch {
                     container.settings.setTreeUri(ok.uri.toString())
                     container.invalidateLocation()
+                    // Before onboardingDone: the settings copy in the folder is only overwritten after this.
+                    val copy = previous?.settingsCopy
+                    if (restoreSettings && copy != null) container.settings.importCopy(copy)
                     container.settings.setOnboardingDone(true)
                     container.scanNow()
                 }
