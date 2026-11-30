@@ -6,7 +6,19 @@ import com.owlynights.mihonlift.data.ChapterEntity
 import com.owlynights.mihonlift.data.ChapterStatus
 import com.owlynights.mihonlift.data.ChapterType
 
-data class ScanResult(val chapters: Int, val added: Int, val removed: Int, val redownloaded: Int, val autoQueued: Int)
+data class ScanResult(
+    val chapters: Int,
+    val added: Int,
+    val removed: Int,
+    val redownloaded: Int,
+    val autoQueued: Int,
+    /**
+     * Every chapter-level entry under downloads/ ("source/manga/name"), including ones the scan
+     * skipped (unreadable or empty folders, Mihon's "_tmp" / ".tmp" in-progress names, which are
+     * also listed under their final name). Used to find backups of chapters that no longer exist.
+     */
+    val present: Set<String> = emptySet(),
+)
 
 /**
  * Walks downloads/<source>/<manga>/<chapter dir | chapter.cbz> and syncs the Room cache.
@@ -31,11 +43,15 @@ class LibraryScanner(private val db: AppDatabase) {
     suspend fun scan(location: MihonLocation, io: ChapterIo, settings: AppSettings): ScanResult {
         val tree = location.tree
         val found = ArrayList<Found>()
+        val present = HashSet<String>()
         for (source in tree.list(location.downloads.documentId)) {
             if (!source.isDirectory || source.name.startsWith(".")) continue
             for (manga in tree.list(source.documentId)) {
                 if (!manga.isDirectory || manga.name.startsWith(".")) continue
                 for (entry in tree.list(manga.documentId)) {
+                    val base = "${source.name}/${manga.name}/"
+                    present += base + entry.name
+                    present += base + entry.name.removeSuffix(TMP_SUFFIX).removeSuffix(".tmp")
                     if (entry.name.endsWith(TMP_SUFFIX) || entry.name.startsWith(".")) continue
                     val rel = "${source.name}/${manga.name}/${entry.name}"
                     if (entry.isDirectory) {
@@ -163,7 +179,7 @@ class LibraryScanner(private val db: AppDatabase) {
             db.pages().clearChapters(removed)
         }
         if (clearJournal.isNotEmpty()) db.pages().clearChapters(clearJournal)
-        return ScanResult(found.size, added, removed.size, redownloaded, autoQueued)
+        return ScanResult(found.size, added, removed.size, redownloaded, autoQueued, present)
     }
 
     companion object {

@@ -266,6 +266,12 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 icon = Icons.Outlined.DeleteSweep,
                 format = { if (it == 0) "Never" else "$it days" },
             ) { scope.launch { repo.setBackupRetentionDays(it) } }
+            SwitchPreference(
+                title = "Delete backups of removed chapters",
+                subtitle = "When a manga or chapter is deleted in Mihon, its originals are deleted too",
+                checked = s.deleteOrphanBackups,
+                icon = Icons.Outlined.DeleteSweep,
+            ) { scope.launch { repo.setDeleteOrphanBackups(it) } }
 
             PreferenceHeader("Background")
             val askNotifications = com.owlynights.mihonlift.ui.components.rememberNotificationPermissionRequest()

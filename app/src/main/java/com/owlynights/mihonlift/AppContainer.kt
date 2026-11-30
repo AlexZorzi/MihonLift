@@ -123,6 +123,17 @@ class AppContainer(val context: Context) {
                 val io = chapterIo()!!
                 val r = LibraryScanner(db).scan(loc, io, s)
                 _scan.update { ScanState(false, r, null, System.currentTimeMillis()) }
+                // Never while a chapter is being written or restored (the worker holds writeLock for a
+                // whole chapter, and may itself be the caller): skip, the next scan cleans up.
+                if (s.deleteOrphanBackups && writeLock.tryLock()) {
+                    try {
+                        val tracked = db.chapters().getAll().mapTo(HashSet()) { it.relPath }
+                        runCatching { io.deleteOrphanOriginals(r.present, tracked) }
+                            .onFailure { android.util.Log.w("AppContainer", "Orphan cleanup failed", it) }
+                    } finally {
+                        writeLock.unlock()
+                    }
+                }
                 if (r.autoQueued > 0) WorkScheduler.startUpscale(context, s)
                 r
             } catch (e: CancellationException) {

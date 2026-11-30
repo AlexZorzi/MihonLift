@@ -35,6 +35,9 @@ interface BackupStore {
     /** Deletes chapter-level entries (source/manga/chapter) last modified before [cutoffMillis]. Returns count. */
     fun deleteOlderThan(cutoffMillis: Long): Int
 
+    /** Chapter-level entries ("source/manga/chapter" folder or "source/manga/chapter.cbz" file). */
+    fun listChapters(): List<String>
+
     companion object {
         const val DIR_NAME = "MihonLift-originals"
 
@@ -86,6 +89,14 @@ class FileBackupStore(private val dir: File) : BackupStore {
     }
 
     override fun usage(): Long = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+
+    override fun listChapters(): List<String> = buildList {
+        dir.listFiles()?.filter { it.isDirectory }?.forEach { source ->
+            source.listFiles()?.filter { it.isDirectory }?.forEach { manga ->
+                manga.listFiles()?.filter { !it.name.startsWith(".") }?.forEach { add("${source.name}/${manga.name}/${it.name}") }
+            }
+        }
+    }
 
     override fun deleteOlderThan(cutoffMillis: Long): Int {
         var n = 0
@@ -163,6 +174,17 @@ class SafBackupStore(private val tree: SafTree, private val storageRootId: Strin
             walk(root)
         } catch (e: Exception) {
             0L
+        }
+    }
+
+    override fun listChapters(): List<String> {
+        val root = rootId(create = false) ?: return emptyList()
+        return buildList {
+            for (source in tree.list(root).filter { it.isDirectory }) {
+                for (manga in tree.list(source.documentId).filter { it.isDirectory }) {
+                    tree.list(manga.documentId).filter { !it.name.startsWith(".") }.forEach { add("${source.name}/${manga.name}/${it.name}") }
+                }
+            }
         }
     }
 

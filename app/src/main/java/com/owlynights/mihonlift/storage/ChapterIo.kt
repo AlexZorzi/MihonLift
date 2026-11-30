@@ -890,6 +890,36 @@ class ChapterIo(
 
     private fun originalsDir(chapterRel: String) = File(context.noBackupFilesDir, "originals/${key(chapterRel)}")
 
+    /**
+     * Deletes the originals of chapters that no longer exist in Mihon's downloads/ (manga removed,
+     * chapter deleted): the backup store entries and MihonLift's own kept copies. [present] must
+     * come from a complete scan. Returns the number of chapters whose originals were deleted.
+     */
+    fun deleteOrphanOriginals(present: Set<String>, stillTracked: Set<String>): Int {
+        val keep = present + stillTracked
+        val entries = backups.listChapters()
+        // An empty downloads listing next to existing backups looks like a storage glitch (SD card
+        // not mounted, folder moved): never treat it as "everything was deleted".
+        if (present.isEmpty() && entries.isNotEmpty()) {
+            Log.w(TAG, "Downloads look empty; not deleting ${entries.size} backups")
+            return 0
+        }
+        var deleted = 0
+        for (rel in entries) {
+            if (rel in keep) continue
+            if (runCatching { backups.delete(rel) }.getOrDefault(false)) {
+                deleted++
+                Log.i(TAG, "Deleted originals of removed chapter $rel")
+            }
+        }
+        // Kept copies in app storage are named by key(relPath).
+        val keepKeys = keep.mapTo(HashSet()) { key(it) }
+        File(context.noBackupFilesDir, "originals").listFiles()?.forEach { dir ->
+            if (dir.isDirectory && dir.name !in keepKeys && dir.deleteRecursively()) deleted++
+        }
+        return deleted
+    }
+
     companion object {
         private const val TAG = "ChapterIo"
 

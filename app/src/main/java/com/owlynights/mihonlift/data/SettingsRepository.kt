@@ -66,6 +66,8 @@ data class AppSettings(
     val backups: Boolean = true,
     /** Delete backups older than N days. 0 = keep forever. */
     val backupRetentionDays: Int = 0,
+    /** Delete the originals of chapters that no longer exist in Mihon (manga removed, chapter deleted). */
+    val deleteOrphanBackups: Boolean = true,
     val requireCharging: Boolean = true,
     val requireBatteryNotLow: Boolean = true,
     val requireDeviceIdle: Boolean = false,
@@ -159,6 +161,7 @@ class SettingsRepository(private val context: Context) {
         val convertPngToWebp = booleanPreferencesKey("png_to_webp")
         val backups = booleanPreferencesKey("backups")
         val backupRetentionDays = intPreferencesKey("backup_retention_days")
+        val deleteOrphanBackups = booleanPreferencesKey("delete_orphan_backups")
         val requireCharging = booleanPreferencesKey("require_charging")
         val requireBatteryNotLow = booleanPreferencesKey("require_battery_not_low")
         val requireDeviceIdle = booleanPreferencesKey("require_device_idle")
@@ -193,6 +196,7 @@ class SettingsRepository(private val context: Context) {
             convertPngToWebp = p[Keys.convertPngToWebp] ?: d.convertPngToWebp,
             backups = p[Keys.backups] ?: d.backups,
             backupRetentionDays = p[Keys.backupRetentionDays] ?: d.backupRetentionDays,
+            deleteOrphanBackups = p[Keys.deleteOrphanBackups] ?: d.deleteOrphanBackups,
             requireCharging = p[Keys.requireCharging] ?: d.requireCharging,
             requireBatteryNotLow = p[Keys.requireBatteryNotLow] ?: d.requireBatteryNotLow,
             requireDeviceIdle = p[Keys.requireDeviceIdle] ?: d.requireDeviceIdle,
@@ -231,6 +235,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setConvertPngToWebp(v: Boolean) = edit { it[Keys.convertPngToWebp] = v }
     suspend fun setBackups(v: Boolean) = edit { it[Keys.backups] = v }
     suspend fun setBackupRetentionDays(v: Int) = edit { it[Keys.backupRetentionDays] = v }
+    suspend fun setDeleteOrphanBackups(v: Boolean) = edit { it[Keys.deleteOrphanBackups] = v }
     suspend fun setRequireCharging(v: Boolean) = edit { it[Keys.requireCharging] = v }
     suspend fun setRequireBatteryNotLow(v: Boolean) = edit { it[Keys.requireBatteryNotLow] = v }
     suspend fun setRequireDeviceIdle(v: Boolean) = edit { it[Keys.requireDeviceIdle] = v }
