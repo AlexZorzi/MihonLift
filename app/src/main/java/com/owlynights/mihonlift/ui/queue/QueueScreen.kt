@@ -133,6 +133,7 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
                     settings = settings,
                     onStartNow = { scope.launch { WorkScheduler.startNow(context, settings) } },
                     onSkipWait = { container.skipSettleWait() },
+                    onIgnoreHeat = { container.ignoreHeatForThisRun() },
                 )
             }
             items(queue, key = { it.relPath }) { ch ->
@@ -170,6 +171,7 @@ private fun StatusCard(
     settings: AppSettings,
     onStartNow: () -> Unit,
     onSkipWait: () -> Unit,
+    onIgnoreHeat: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
@@ -194,6 +196,15 @@ private fun StatusCard(
                                 modifier = Modifier.padding(top = 4.dp),
                             )
                             FilledTonalButton(onClick = onSkipWait, modifier = Modifier.padding(top = 8.dp)) { Text("Start now") }
+                        }
+                        if (progress.hot) {
+                            Text(
+                                "Resumes when the phone cools down. Continuing heats it further; Android slows it down if needed.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            FilledTonalButton(onClick = onIgnoreHeat, modifier = Modifier.padding(top = 8.dp)) { Text("Continue anyway") }
                         }
                         Spacer(Modifier.height(8.dp))
                     }

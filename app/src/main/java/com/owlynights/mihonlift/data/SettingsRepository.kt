@@ -71,6 +71,8 @@ data class AppSettings(
     val requireCharging: Boolean = true,
     val requireBatteryNotLow: Boolean = true,
     val requireDeviceIdle: Boolean = false,
+    /** Pause the queue while Android reports severe heat (or worse). */
+    val thermalPause: Boolean = true,
     val autoUpscaleNewDownloads: Boolean = false,
     val excludedSources: Set<String> = emptySet(),
     val excludedManga: Set<String> = emptySet(),
@@ -165,6 +167,7 @@ class SettingsRepository(private val context: Context) {
         val requireCharging = booleanPreferencesKey("require_charging")
         val requireBatteryNotLow = booleanPreferencesKey("require_battery_not_low")
         val requireDeviceIdle = booleanPreferencesKey("require_device_idle")
+        val thermalPause = booleanPreferencesKey("thermal_pause")
         val autoUpscale = booleanPreferencesKey("auto_upscale")
         val excludedSources = stringSetPreferencesKey("excluded_sources")
         val excludedManga = stringSetPreferencesKey("excluded_manga")
@@ -200,6 +203,7 @@ class SettingsRepository(private val context: Context) {
             requireCharging = p[Keys.requireCharging] ?: d.requireCharging,
             requireBatteryNotLow = p[Keys.requireBatteryNotLow] ?: d.requireBatteryNotLow,
             requireDeviceIdle = p[Keys.requireDeviceIdle] ?: d.requireDeviceIdle,
+            thermalPause = p[Keys.thermalPause] ?: d.thermalPause,
             autoUpscaleNewDownloads = p[Keys.autoUpscale] ?: d.autoUpscaleNewDownloads,
             excludedSources = p[Keys.excludedSources] ?: emptySet(),
             excludedManga = p[Keys.excludedManga] ?: emptySet(),
@@ -239,6 +243,7 @@ class SettingsRepository(private val context: Context) {
     suspend fun setRequireCharging(v: Boolean) = edit { it[Keys.requireCharging] = v }
     suspend fun setRequireBatteryNotLow(v: Boolean) = edit { it[Keys.requireBatteryNotLow] = v }
     suspend fun setRequireDeviceIdle(v: Boolean) = edit { it[Keys.requireDeviceIdle] = v }
+    suspend fun setThermalPause(v: Boolean) = edit { it[Keys.thermalPause] = v }
     suspend fun setAutoUpscale(v: Boolean) = edit { it[Keys.autoUpscale] = v }
     suspend fun setThemeMode(v: Int) = edit { it[Keys.themeMode] = v }
     suspend fun setAnalyticsEnabled(v: Boolean) = edit { it[Keys.analytics] = v }

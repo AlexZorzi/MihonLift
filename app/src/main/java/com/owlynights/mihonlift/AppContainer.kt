@@ -33,6 +33,8 @@ data class UpscaleProgress(
     val pausedReason: String? = null,
     /** Waiting for a fresh download to settle; the queue offers "Start now". */
     val settling: Boolean = false,
+    /** Paused because the phone is hot; the queue offers "Continue anyway". */
+    val hot: Boolean = false,
     val chapterPath: String? = null,
     val manga: String? = null,
     val chapter: String? = null,
@@ -80,6 +82,19 @@ class AppContainer(val context: Context) {
 
     fun clearSkipSettle() {
         _skipSettle.value = false
+    }
+
+    private val _ignoreHeat = MutableStateFlow(false)
+
+    /** True after "Continue anyway" during a heat pause; lasts until the current queue run ends. */
+    val ignoreHeat: StateFlow<Boolean> = _ignoreHeat.asStateFlow()
+
+    fun ignoreHeatForThisRun() {
+        _ignoreHeat.value = true
+    }
+
+    fun clearIgnoreHeat() {
+        _ignoreHeat.value = false
     }
 
     private val _scan = MutableStateFlow(ScanState())

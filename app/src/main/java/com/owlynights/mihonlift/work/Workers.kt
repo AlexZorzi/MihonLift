@@ -36,6 +36,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.withLock
@@ -175,6 +176,7 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (cause != null) UpscaleEngine.abort()
         }
         dao.resetRunning()
+        container.clearIgnoreHeat()
         runCatching { applicationContext.getSystemService(NotificationManager::class.java).cancel(Notifications.ID_QUEUED) }
         trySetForeground(buildNotification("Starting…", null, 0, 0))
 
@@ -243,6 +245,8 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     it.copy(
                         running = true,
                         pausedReason = null,
+                        settling = false,
+                        hot = false,
                         chapterPath = chapter.relPath,
                         manga = chapter.manga,
                         chapter = chapter.name,
@@ -258,13 +262,18 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 val ctl = object : ProcessControl {
                     override suspend fun checkpoint() {
                         currentCoroutineContext().ensureActive()
-                        while (isHot()) {
-                            container.updateProgress { it.copy(pausedReason = "Paused: device is hot") }
+                        while (isHot() && !heatOverridden()) {
+                            container.updateProgress { it.copy(pausedReason = "Paused: device is hot", hot = true) }
                             notify(chapter, "Paused: device is hot", force = true)
-                            delay(15_000)
+                            // Re-check the temperature every 15 s; "Continue anyway" or turning the
+                            // setting off resumes at once.
+                            withTimeoutOrNull(15_000) {
+                                combine(container.ignoreHeat, container.settings.settings) { ignore, st -> ignore || !st.thermalPause }
+                                    .first { it }
+                            }
                             currentCoroutineContext().ensureActive()
                         }
-                        if (container.progress.value.pausedReason != null) container.updateProgress { it.copy(pausedReason = null) }
+                        if (container.progress.value.pausedReason != null) container.updateProgress { it.copy(pausedReason = null, hot = false) }
                     }
 
                     override fun isAborted(): Boolean = isStopped
@@ -352,6 +361,9 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     }
 
     private fun isHot(): Boolean = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
+
+    /** Heat pause turned off in Settings, or skipped with "Continue anyway" for this run. */
+    private suspend fun heatOverridden(): Boolean = container.ignoreHeat.value || !container.settings.current().thermalPause
 
     /** True once Android accepted the foreground service; progress then goes through WorkManager. */
     private var isForeground = false

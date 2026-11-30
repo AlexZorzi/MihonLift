@@ -27,6 +27,7 @@ import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Sync
+import androidx.compose.material.icons.outlined.Thermostat
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.ZoomIn
 import androidx.compose.material3.AlertDialog
@@ -297,13 +298,17 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                     constraintsChanged()
                 }
             }
+            SwitchPreference(
+                title = "Pause when the phone is hot",
+                subtitle = if (s.thermalPause) {
+                    "Waits until it cools down. The queue also has a \"Continue anyway\" button"
+                } else {
+                    "Off: keeps upscaling when hot. Android still slows the phone down if needed"
+                },
+                checked = s.thermalPause,
+                icon = Icons.Outlined.Thermostat,
+            ) { scope.launch { repo.setThermalPause(it) } }
             UnrestrictedBackgroundPreference()
-            Text(
-                "Upscaling pauses by itself when the phone gets too hot.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(horizontal = 16.dp),
-            )
 
             PreferenceHeader("Storage")
             TextPreference(
