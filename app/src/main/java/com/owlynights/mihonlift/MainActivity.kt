@@ -15,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
@@ -33,6 +34,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
             val s = settings
+            // Set by "Get started": go to the library right away, whatever the settings flow and the
+            // permission check say at that instant.
+            var finishedOnboarding by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
             val themeMode = s?.themeMode ?: 0
             val dark = when (themeMode) {
                 1 -> false
@@ -52,7 +56,11 @@ class MainActivity : ComponentActivity() {
                 Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     when {
                         s == null -> Unit
-                        !s.onboardingDone || s.treeUri == null || !hasPermission(s.treeUri) -> OnboardingScreen(container)
+                        finishedOnboarding && s.treeUri != null -> AppNavigation(container)
+                        !s.onboardingDone || s.treeUri == null || !hasPermission(s.treeUri) -> OnboardingScreen(container) {
+                            android.util.Log.i("Onboarding", "switching to the library")
+                            finishedOnboarding = true
+                        }
                         else -> AppNavigation(container)
                     }
                 }

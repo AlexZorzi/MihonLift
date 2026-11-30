@@ -97,6 +97,31 @@ class AppContainer(val context: Context) {
         val isEmpty: Boolean get() = backedUpChapters == 0 && settingsCopy == null
     }
 
+    /**
+     * Finishes onboarding with the picked folder. Runs in the app scope, so the setup screen going
+     * away (or being recreated) can never stop it half-way; every step is logged with its timing.
+     */
+    suspend fun completeOnboarding(treeUri: Uri, restoreCopy: org.json.JSONObject?) = detached {
+        val tag = "Onboarding"
+        val t0 = System.currentTimeMillis()
+        fun step(what: String) = android.util.Log.i(tag, "$what (+${System.currentTimeMillis() - t0} ms)")
+        step("Get started: ${treeUri.lastPathSegment}")
+        settings.setTreeUri(treeUri.toString())
+        step("folder saved")
+        invalidateLocation()
+        if (restoreCopy != null) {
+            settings.importCopy(restoreCopy)
+            step("settings restored from the folder")
+        }
+        settings.setOnboardingDone(true)
+        step("onboarding done")
+        // The first scan can take a while on a big library: don't make the switch wait for it.
+        appScope.launch {
+            val r = scanNow()
+            step("first scan: ${r?.chapters ?: "failed"} chapters")
+        }
+    }
+
     suspend fun previousInstall(treeUri: Uri): PreviousInstall? = withContext(Dispatchers.IO) {
         runCatching {
             val loc = MihonLocation.resolve(context, treeUri) ?: return@runCatching null

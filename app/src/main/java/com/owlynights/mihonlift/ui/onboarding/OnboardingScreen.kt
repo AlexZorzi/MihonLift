@@ -123,7 +123,7 @@ private const val PAGE_COUNT = 6
  * support, then [SetupPage] (folder, backups, notifications) which finishes onboarding.
  */
 @Composable
-fun OnboardingScreen(container: AppContainer) {
+fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit = {}) {
     val scope = rememberCoroutineScope()
     val pager = rememberPagerState { PAGE_COUNT }
     fun go(page: Int) = scope.launch { pager.animateScrollToPage(page.coerceIn(0, PAGE_COUNT - 1)) }
@@ -138,7 +138,7 @@ fun OnboardingScreen(container: AppContainer) {
                 2 -> OpenSourcePage()
                 3 -> AnalyticsPage(container)
                 4 -> SupportPage()
-                else -> SetupPage(container)
+                else -> SetupPage(container, onFinished)
             }
         }
         Row(
@@ -368,7 +368,7 @@ private fun PageDots(count: Int, current: Int) {
 
 /** Last step of the first-run flow: folder, backups, notifications. */
 @Composable
-private fun SetupPage(container: AppContainer) {
+private fun SetupPage(container: AppContainer, onFinished: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = null)
@@ -481,22 +481,24 @@ private fun SetupPage(container: AppContainer) {
         }
 
         Spacer(Modifier.height(24.dp))
+        var starting by remember { mutableStateOf(false) }
         Button(
             onClick = {
                 val ok = check as? FolderCheck.Ok ?: return@Button
+                starting = true
+                // Restore before onboardingDone: the folder's settings copy is only overwritten after.
+                val copy = previous?.settingsCopy?.takeIf { restoreSettings }
                 scope.launch {
-                    container.settings.setTreeUri(ok.uri.toString())
-                    container.invalidateLocation()
-                    // Before onboardingDone: the settings copy in the folder is only overwritten after this.
-                    val copy = previous?.settingsCopy
-                    if (restoreSettings && copy != null) container.settings.importCopy(copy)
-                    container.settings.setOnboardingDone(true)
-                    container.scanNow()
+                    runCatching { container.completeOnboarding(ok.uri, copy) }
+                        .onFailure { android.util.Log.e("Onboarding", "Get started failed", it) }
+                    // Switch to the library explicitly, without waiting for the settings flow.
+                    onFinished()
+                    starting = false
                 }
             },
-            enabled = check is FolderCheck.Ok,
+            enabled = check is FolderCheck.Ok && !starting,
             modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text("Get started") }
+        ) { Text(if (starting) "Starting…" else "Get started") }
     }
 }
 
