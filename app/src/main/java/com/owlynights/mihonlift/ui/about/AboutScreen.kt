@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.about
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material3.Icon
@@ -43,37 +45,36 @@ private val credits = listOf(
 @Composable
 fun AboutScreen(onBack: () -> Unit) {
     val uri = LocalUriHandler.current
-    Scaffold(topBar = { TopAppBar(title = { Text("About") }, navigationIcon = { BackButton(onBack) }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.about_title)) }, navigationIcon = { BackButton(onBack) }) }) { padding ->
         LazyColumn(Modifier.fillMaxSize().padding(padding)) {
             item {
                 ListItem(
                     headlineContent = { Text("MihonLift") },
-                    supportingContent = { Text("Version ${BuildConfig.VERSION_NAME} (${BuildConfig.BUILD_TYPE})") },
+                    supportingContent = { Text(stringResource(R.string.about_version, BuildConfig.VERSION_NAME, BuildConfig.BUILD_TYPE)) },
                 )
                 Text(
-                    "Upscales Mihon downloads on device and writes them back in place. " +
-                        "Unofficial: not made by, affiliated with, or endorsed by Mihon or its developers.",
+                    stringResource(R.string.about_text),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 ListItem(
-                    headlineContent = { Text("Source code") },
+                    headlineContent = { Text(stringResource(R.string.about_source_code)) },
                     supportingContent = { Text(Links.SOURCE_CODE.removePrefix("https://")) },
                     leadingContent = { Icon(Icons.Outlined.Code, null) },
                     modifier = Modifier.padding(top = 8.dp).clickable { uri.openUri(Links.SOURCE_CODE) },
                 )
                 HorizontalDivider()
-                PreferenceHeader("Support MihonLift")
+                PreferenceHeader(stringResource(R.string.support_title))
                 Text(
-                    "Free and without ads. If it makes your manga look better, a small donation helps keep it going.",
+                    stringResource(R.string.about_support_text),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
                 DonationButtons(onOpen = { uri.openUri(it) }, modifier = Modifier.padding(16.dp))
                 HorizontalDivider()
-                PreferenceHeader("Open source licenses")
+                PreferenceHeader(stringResource(R.string.about_licenses))
             }
             items(credits) { c ->
                 ListItem(

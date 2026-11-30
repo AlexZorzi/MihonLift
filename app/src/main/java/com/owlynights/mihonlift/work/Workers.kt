@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.work
 
+import com.owlynights.mihonlift.i18n.localized
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -36,6 +37,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.withLock
@@ -138,15 +140,17 @@ object Notifications {
     const val ID_QUEUED = 1003
     const val ID_UPDATE = 1004
 
+    /** Creates (or renames, after a language change) the notification channels. */
     fun createChannels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
+        val res = context.localized()
         nm.createNotificationChannel(
-            NotificationChannel(CHANNEL_UPSCALE, "Upscale progress", NotificationManager.IMPORTANCE_LOW).apply {
+            NotificationChannel(CHANNEL_UPSCALE, res.getString(R.string.channel_progress), NotificationManager.IMPORTANCE_LOW).apply {
                 setShowBadge(false)
             },
         )
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, "Upscale finished", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(CHANNEL_UPDATES, "App updates", NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_DONE, res.getString(R.string.channel_finished), NotificationManager.IMPORTANCE_DEFAULT))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL_UPDATES, res.getString(R.string.channel_updates), NotificationManager.IMPORTANCE_DEFAULT))
     }
 
     fun contentIntent(context: Context): PendingIntent = PendingIntent.getActivity(
@@ -165,6 +169,9 @@ object Notifications {
 class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
 
     private val container = (context.applicationContext as MihonLiftApp).container
+
+    /** Strings in the app language (also on Android 10-12, where workers don't get it). */
+    private val loc get() = applicationContext.localized()
     private val dao = container.db.chapters()
     private val power = context.getSystemService(PowerManager::class.java)
     private var lastNotify = 0L
@@ -175,8 +182,9 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
             if (cause != null) UpscaleEngine.abort()
         }
         dao.resetRunning()
+        container.clearIgnoreHeat()
         runCatching { applicationContext.getSystemService(NotificationManager::class.java).cancel(Notifications.ID_QUEUED) }
-        trySetForeground(buildNotification("Starting…", null, 0, 0))
+        trySetForeground(buildNotification(loc.getString(R.string.notif_starting), null, 0, 0))
 
         var chaptersDone = 0
         var pagesThisRun = 0
@@ -219,8 +227,9 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                         container.updateProgress {
                             it.copy(
                                 running = true,
-                                pausedReason = "Waiting for the download to settle · %d:%02d left".format(secs / 60, secs % 60),
+                                pausedReason = loc.getString(R.string.queue_settle_wait, secs / 60, secs % 60),
                                 settling = true,
+                                settleSecondsLeft = secs.toInt(),
                                 manga = next.manga,
                                 chapter = next.name,
                                 page = 0,
@@ -243,6 +252,8 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     it.copy(
                         running = true,
                         pausedReason = null,
+                        settling = false,
+                        hot = false,
                         chapterPath = chapter.relPath,
                         manga = chapter.manga,
                         chapter = chapter.name,
@@ -258,13 +269,19 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 val ctl = object : ProcessControl {
                     override suspend fun checkpoint() {
                         currentCoroutineContext().ensureActive()
-                        while (isHot()) {
-                            container.updateProgress { it.copy(pausedReason = "Paused: device is hot") }
-                            notify(chapter, "Paused: device is hot", force = true)
-                            delay(15_000)
+                        while (isHot() && !heatOverridden()) {
+                            val hotText = loc.getString(R.string.queue_paused_hot)
+                            container.updateProgress { it.copy(pausedReason = hotText, hot = true) }
+                            notify(chapter, hotText, force = true)
+                            // Re-check the temperature every 15 s; "Continue anyway" or turning the
+                            // setting off resumes at once.
+                            withTimeoutOrNull(15_000) {
+                                combine(container.ignoreHeat, container.settings.settings) { ignore, st -> ignore || !st.thermalPause }
+                                    .first { it }
+                            }
                             currentCoroutineContext().ensureActive()
                         }
-                        if (container.progress.value.pausedReason != null) container.updateProgress { it.copy(pausedReason = null) }
+                        if (container.progress.value.pausedReason != null) container.updateProgress { it.copy(pausedReason = null, hot = false) }
                     }
 
                     override fun isAborted(): Boolean = isStopped
@@ -295,7 +312,7 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                     is ChapterOutcome.Done -> latest.copy(
                         status = if (outcome.pagesDone == 0 && outcome.pagesFailed == 0) ChapterStatus.SKIPPED else if (outcome.pagesDone == 0) ChapterStatus.FAILED else ChapterStatus.DONE,
                         configHash = s.configHash,
-                        configSummary = s.configSummary,
+                        configSummary = s.configSummary(loc),
                         fingerprint = outcome.fingerprint,
                         doneFingerprint = outcome.fingerprint,
                         pagesDone = outcome.pagesDone,
@@ -353,6 +370,9 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
 
     private fun isHot(): Boolean = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE
 
+    /** Heat pause turned off in Settings, or skipped with "Continue anyway" for this run. */
+    private suspend fun heatOverridden(): Boolean = container.ignoreHeat.value || !container.settings.current().thermalPause
+
     /** True once Android accepted the foreground service; progress then goes through WorkManager. */
     private var isForeground = false
 
@@ -384,7 +404,7 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         lastNotify = now
         val p = container.progress.value
         val n = buildNotification(
-            title = paused ?: "Upscaling chapter ${p.chaptersDone + 1} of ${maxOf(p.chaptersTotal, 1)}",
+            title = paused ?: loc.getString(R.string.notif_upscaling_chapter, p.chaptersDone + 1, maxOf(p.chaptersTotal, 1)),
             text = "${chapter.manga} · ${chapter.name}",
             page = p.page,
             total = p.pageTotal,
@@ -405,27 +425,34 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
     private fun buildNotification(title: String, text: String?, page: Int, total: Int): android.app.Notification {
         val p = container.progress.value
         val remaining = (total - page).coerceAtLeast(0)
-        val eta = if (p.avgPageMillis > 0 && total > 0) " · ~${formatEta(remaining * p.avgPageMillis)} left" else ""
+        val res = loc
+        val eta = if (p.avgPageMillis > 0 && total > 0) " · " + res.getString(R.string.queue_eta, formatEta(remaining * p.avgPageMillis)) else ""
         val cancel = WorkManager.getInstance(applicationContext).createCancelPendingIntent(id)
         return NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_UPSCALE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(text?.let { if (total > 0) "$it · page ${page + 1}/$total$eta" else it })
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text?.let { if (total > 0) "$it\nPage ${page + 1} of $total$eta" else it }))
+            .setContentText(text?.let { if (total > 0) "$it · " + res.getString(R.string.notif_page_short, page + 1, total) + eta else it })
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text?.let { if (total > 0) "$it\n" + res.getString(R.string.queue_page_of, page + 1, total) + eta else it }))
             .setProgress(total, page, total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setContentIntent(Notifications.contentIntent(applicationContext))
-            .addAction(0, "Cancel", cancel)
+            .addAction(0, res.getString(R.string.action_cancel), cancel)
             .build()
     }
 
     private fun notifyFinished(chapters: Int, pages: Int) {
         val n = NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Upscaling finished")
-            .setContentText("$chapters chapter(s), $pages page(s) upscaled")
+            .setContentTitle(loc.getString(R.string.notif_finished_title))
+            .setContentText(
+                loc.getString(
+                    R.string.notif_finished_text,
+                    loc.resources.getQuantityString(R.plurals.chapter_count, chapters, chapters),
+                    loc.resources.getQuantityString(R.plurals.page_count, pages, pages),
+                ),
+            )
             .setContentIntent(Notifications.contentIntent(applicationContext))
             .setAutoCancel(true)
             .build()
@@ -473,16 +500,19 @@ class DownloadWatchWorker(context: Context, params: WorkerParameters) : Coroutin
 
     /** New chapters were queued but the worker is waiting for its constraints: say so. Cleared when it starts. */
     private fun notifyQueued(count: Int, s: AppSettings) {
-        val waitingFor = when {
-            s.requireCharging -> "when the phone is charging"
-            s.requireDeviceIdle -> "when the phone is idle"
-            s.requireBatteryNotLow -> "when the battery isn't low"
-            else -> "shortly"
-        }
+        val res = applicationContext.localized()
+        val waitingFor = res.getString(
+            when {
+                s.requireCharging -> R.string.notif_starts_charging
+                s.requireDeviceIdle -> R.string.notif_starts_idle
+                s.requireBatteryNotLow -> R.string.notif_starts_battery
+                else -> R.string.notif_starts_shortly
+            },
+        )
         val n = NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(if (count == 1) "New chapter queued" else "$count new chapters queued")
-            .setContentText("Upscaling starts $waitingFor")
+            .setContentTitle(res.resources.getQuantityString(R.plurals.notif_new_queued, count, count))
+            .setContentText(waitingFor)
             .setContentIntent(Notifications.contentIntent(applicationContext))
             .setAutoCancel(true)
             .build()

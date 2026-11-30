@@ -85,7 +85,9 @@ object LiteRtNpu {
                 SAMSUNG_SOCS.any { Build.SOC_MODEL.contains(it, ignoreCase = true) } -> Vendor.SAMSUNG
             else -> null
         }
-        Log.i(TAG, "SoC ${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}: ${vendor?.label ?: "no LiteRT NPU"}")
+        // Build.SOC_* only exist from Android 12: reading them earlier throws NoSuchFieldError.
+        val soc = if (Build.VERSION.SDK_INT >= 31) "${Build.SOC_MANUFACTURER} ${Build.SOC_MODEL}" else Build.HARDWARE
+        Log.i(TAG, "SoC $soc: ${vendor?.label ?: "no LiteRT NPU"}")
         vendor
     }
 

@@ -101,20 +101,24 @@ data class OutputFormat(val name: String, val format: Bitmap.CompressFormat, val
          * Returns null when the page must not be re-encoded (animated GIF).
          * Formats Android cannot encode (AVIF, HEIF, JXL, ...) are written as WebP with a .webp name.
          */
+        /** Lossy WebP; WEBP_LOSSY only exists from Android 11, the older WEBP is lossy below 100 quality. */
+        private val WEBP_LOSSY: Bitmap.CompressFormat =
+            if (android.os.Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+
         fun forPage(name: String, sniffed: String?, convertPngToWebp: Boolean): OutputFormat? {
             val ext = ImageFiles.extension(name).takeIf { it in ImageFiles.IMAGE_EXTENSIONS } ?: sniffed
             val base = name.substringBeforeLast('.', name)
             return when (ext) {
                 "jpg", "jpeg" -> OutputFormat(name, Bitmap.CompressFormat.JPEG, JPEG_MAX)
-                "webp" -> OutputFormat(name, Bitmap.CompressFormat.WEBP_LOSSY, WEBP_MAX)
+                "webp" -> OutputFormat(name, WEBP_LOSSY, WEBP_MAX)
                 "png" -> if (convertPngToWebp) {
-                    OutputFormat("$base.webp", Bitmap.CompressFormat.WEBP_LOSSY, WEBP_MAX)
+                    OutputFormat("$base.webp", WEBP_LOSSY, WEBP_MAX)
                 } else {
                     OutputFormat(name, Bitmap.CompressFormat.PNG, JPEG_MAX)
                 }
                 "gif" -> null
                 null -> null
-                else -> OutputFormat("$base.webp", Bitmap.CompressFormat.WEBP_LOSSY, WEBP_MAX)
+                else -> OutputFormat("$base.webp", WEBP_LOSSY, WEBP_MAX)
             }
         }
     }

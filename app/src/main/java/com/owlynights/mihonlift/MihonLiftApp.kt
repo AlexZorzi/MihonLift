@@ -2,6 +2,7 @@ package com.owlynights.mihonlift
 
 import android.app.Application
 import com.owlynights.mihonlift.analytics.Analytics
+import com.owlynights.mihonlift.logging.AppLog
 import com.owlynights.mihonlift.work.Notifications
 import com.owlynights.mihonlift.work.WorkScheduler
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +18,7 @@ class MihonLiftApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        AppLog.start(this)
         container = AppContainer(this)
         Notifications.createChannels(this)
         WorkScheduler.schedulePeriodicScan(this)

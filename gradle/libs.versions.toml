@@ -1,5 +1,6 @@
 [versions]
 agp = "9.3.3"
+appcompat = "1.8.0"
 coreKtx = "1.19.1"
 junit = "4.13.2"
 # Real org.json for local unit tests (android.jar only has stubs).
@@ -25,6 +26,7 @@ googleServices = "4.6.0"
 crashlyticsPlugin = "3.0.8"
 
 [libraries]
+androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }

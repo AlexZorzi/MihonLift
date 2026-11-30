@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import com.owlynights.mihonlift.data.AppSettings
 import com.owlynights.mihonlift.data.ChapterEntity
+import com.owlynights.mihonlift.data.ChapterStatus
 import com.owlynights.mihonlift.data.ChapterType
 import com.owlynights.mihonlift.data.PageDao
 import com.owlynights.mihonlift.data.PageEntity
@@ -91,6 +92,36 @@ class ChapterIo(
         null
     }
 
+    /** Our marker inside a CBZ, read from the end of the zip only (no copy of the archive). */
+    fun readCbzMarker(documentId: String): JSONObject? = try {
+        tree.openReadFd(documentId).use { pfd ->
+            java.io.FileInputStream(pfd.fileDescriptor).channel.use { ch ->
+                ZipTail.readEntry(ch, ImageFiles.MARKER_NAME)?.let { JSONObject(it.decodeToString()) }
+            }
+        }
+    } catch (e: Exception) {
+        null
+    }
+
+    /** Chapter-level entries in the originals backup ("source/manga/chapter[.cbz]"). */
+    fun backedUpChapters(): Set<String> = runCatching { backups.listChapters().toHashSet() }.getOrDefault(emptySet())
+
+    /** Deletes the backed-up originals of these chapters (stale after Mihon re-downloaded them). */
+    fun deleteBackups(relPaths: Collection<String>) {
+        for (rel in relPaths) {
+            runCatching { backups.delete(rel) }
+            originalsDir(rel).deleteRecursively()
+        }
+    }
+
+    /** MihonLift settings mirrored next to the backups (see SettingsRepository.exportJson). */
+    fun readSettingsCopy(): JSONObject? =
+        runCatching { backups.readMeta(BackupStore.SETTINGS_FILE)?.let { JSONObject(it.decodeToString()) } }.getOrNull()
+
+    fun writeSettingsCopy(json: JSONObject) {
+        backups.writeMeta(BackupStore.SETTINGS_FILE, json.toString(2).toByteArray())
+    }
+
     // ------------------------------------------------------------------ upscale
 
     suspend fun upscale(chapter: ChapterEntity, settings: AppSettings, ctl: ProcessControl): ChapterOutcome = try {
@@ -125,13 +156,16 @@ class ChapterIo(
         val journal = pageDao.forChapter(ch.relPath).associateBy { it.origName }.toMutableMap()
 
         if (journal.isEmpty()) {
-            readFolderMarker(dir.documentId)?.let { marker ->
-                // Database lost but the chapter carries our marker: never upscale an upscaled page.
-                // With backups we can rebuild the journal (stale, so pages are redone from the originals).
-                val backed = backups.list(ch.relPath)
-                if (backed.isEmpty()) {
+            // No journal (new install, database lost): the backups are the truth. Pages backed up by an
+            // earlier run were overwritten with upscaled versions, even if that run stopped before
+            // writing the marker, so they must be redone from the backup, never from the live file.
+            val backed = backups.list(ch.relPath)
+            if (backed.isEmpty()) {
+                readFolderMarker(dir.documentId)?.let { marker ->
+                    // Upscaled without backups: never upscale an upscaled page.
                     return ChapterOutcome.AlreadyUpscaled(marker.optString("configHash").ifEmpty { null }, fingerprint(live), hasBackup = false)
                 }
+            } else {
                 for ((name, size) in backed) {
                     val base = name.substringBeforeLast('.')
                     val liveName = liveByName.keys.firstOrNull { it == name }
@@ -361,7 +395,7 @@ class ChapterIo(
         .put("model", s.engineConfig.model.id)
         .put("scale", s.engineConfig.effectiveScale)
         .put("noise", s.engineConfig.effectiveNoise)
-        .put("summary", s.configSummary)
+        .put("summary", s.configSummary(context))
         .put("date", System.currentTimeMillis())
         .put("pages", done)
         .put("skipped", skipped)
@@ -785,7 +819,15 @@ class ChapterIo(
     }
 
     /** [configHash]: the settings the chapter is being upscaled with (folder pages done with older ones count as pending). */
-    suspend fun openPreview(ch: ChapterEntity, configHash: String? = null): Preview? = when (ch.type) {
+    suspend fun openPreview(ch: ChapterEntity, configHash: String? = null): Preview? {
+        // Never upscaled, or its originals restored: the live pages ARE the originals, so there is
+        // no upscaled version to show.
+        val notUpscaled = ch.status == ChapterStatus.NEW || ch.status == ChapterStatus.RESTORED
+        val preview = openPreviewFiles(ch, configHash) ?: return null
+        return if (!notUpscaled) preview else Preview(preview.pages, { preview.original(it) }, { null }, { true }, { preview.close() })
+    }
+
+    private suspend fun openPreviewFiles(ch: ChapterEntity, configHash: String?): Preview? = when (ch.type) {
         ChapterType.FOLDER -> {
             val rows = pageDao.forChapter(ch.relPath).associateBy { it.origName }
             val live = listPages(ch.documentId)
@@ -889,6 +931,36 @@ class ChapterIo(
     // ------------------------------------------------------------------ helpers
 
     private fun originalsDir(chapterRel: String) = File(context.noBackupFilesDir, "originals/${key(chapterRel)}")
+
+    /**
+     * Deletes the originals of chapters that no longer exist in Mihon's downloads/ (manga removed,
+     * chapter deleted): the backup store entries and MihonLift's own kept copies. [present] must
+     * come from a complete scan. Returns the number of chapters whose originals were deleted.
+     */
+    fun deleteOrphanOriginals(present: Set<String>, stillTracked: Set<String>): Int {
+        val keep = present + stillTracked
+        val entries = backups.listChapters()
+        // An empty downloads listing next to existing backups looks like a storage glitch (SD card
+        // not mounted, folder moved): never treat it as "everything was deleted".
+        if (present.isEmpty() && entries.isNotEmpty()) {
+            Log.w(TAG, "Downloads look empty; not deleting ${entries.size} backups")
+            return 0
+        }
+        var deleted = 0
+        for (rel in entries) {
+            if (rel in keep) continue
+            if (runCatching { backups.delete(rel) }.getOrDefault(false)) {
+                deleted++
+                Log.i(TAG, "Deleted originals of removed chapter $rel")
+            }
+        }
+        // Kept copies in app storage are named by key(relPath).
+        val keepKeys = keep.mapTo(HashSet()) { key(it) }
+        File(context.noBackupFilesDir, "originals").listFiles()?.forEach { dir ->
+            if (dir.isDirectory && dir.name !in keepKeys && dir.deleteRecursively()) deleted++
+        }
+        return deleted
+    }
 
     companion object {
         private const val TAG = "ChapterIo"

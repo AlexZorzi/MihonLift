@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.update
 
+import com.owlynights.mihonlift.R
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -89,7 +90,8 @@ sealed interface UpdateState {
     data class Downloading(val release: AppRelease, val done: Long, val total: Long) : UpdateState
     data class ReadyToInstall(val release: AppRelease, val apk: File) : UpdateState
     data class Installing(val release: AppRelease) : UpdateState
-    data class Failed(val message: String) : UpdateState
+    /** [reason] is a string resource; [detail] (technical, untranslated) fills its %1${'$'}s if any. */
+    data class Failed(@androidx.annotation.StringRes val reason: Int, val detail: String = "") : UpdateState
 }
 
 /**
@@ -134,10 +136,8 @@ object Updates {
             mutableState.value = runCatching { fetchNewer() }.fold(
                 onSuccess = { r -> r?.let { UpdateState.Available(it) } ?: UpdateState.UpToDate },
                 onFailure = {
-                    UpdateState.Failed(
-                        if (it is NoReleasesException) "No published release found on GitHub yet."
-                        else "Couldn't check for updates: ${it.message ?: it.javaClass.simpleName}",
-                    )
+                    if (it is NoReleasesException) UpdateState.Failed(R.string.update_no_release)
+                    else UpdateState.Failed(R.string.update_check_failed, it.message ?: it.javaClass.simpleName)
                 },
             )
         }
@@ -152,7 +152,7 @@ object Updates {
                 onSuccess = { UpdateState.ReadyToInstall(release, it) },
                 onFailure = { e ->
                     if (e is kotlinx.coroutines.CancellationException) UpdateState.Available(release)
-                    else UpdateState.Failed("Download failed: ${e.message ?: e.javaClass.simpleName}")
+                    else UpdateState.Failed(R.string.update_download_failed, e.message ?: e.javaClass.simpleName)
                 },
             )
         }
@@ -260,22 +260,19 @@ object Updates {
             }
         }.onFailure {
             Log.e(TAG, "Install failed", it)
-            mutableState.value = UpdateState.Failed("Couldn't start the install: ${it.message ?: it.javaClass.simpleName}")
+            mutableState.value = UpdateState.Failed(R.string.update_install_start_failed, it.message ?: it.javaClass.simpleName)
         }
     }
 
     internal fun onInstallResult(status: Int, message: String?) {
         if (status == PackageInstaller.STATUS_SUCCESS) return // The app is being replaced and restarted.
-        mutableState.value = UpdateState.Failed(
-            when (status) {
-                PackageInstaller.STATUS_FAILURE_ABORTED -> "Install cancelled"
-                PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
-                    "Android refused the update: it is signed with a different key than this app " +
-                        "(e.g. a debug build). Uninstall this version first, then install the release."
-                PackageInstaller.STATUS_FAILURE_STORAGE -> "Not enough storage to install the update"
-                else -> "Install failed" + (message?.let { ": $it" } ?: "")
-            },
-        )
+        mutableState.value = when (status) {
+            PackageInstaller.STATUS_FAILURE_ABORTED -> UpdateState.Failed(R.string.update_install_cancelled)
+            PackageInstaller.STATUS_FAILURE_CONFLICT, PackageInstaller.STATUS_FAILURE_INCOMPATIBLE ->
+                UpdateState.Failed(R.string.update_install_conflict)
+            PackageInstaller.STATUS_FAILURE_STORAGE -> UpdateState.Failed(R.string.update_install_storage)
+            else -> UpdateState.Failed(R.string.update_install_failed, message ?: "")
+        }
     }
 }
 

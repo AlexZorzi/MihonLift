@@ -1,5 +1,8 @@
 package com.owlynights.mihonlift.ui.queue
 
+import androidx.compose.ui.platform.LocalContext
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -89,10 +92,10 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
         contentWindowInsets = WindowInsets(0),
         topBar = {
             TopAppBar(
-                title = { Text("Upscale queue") },
+                title = { Text(stringResource(R.string.queue_title)) },
                 actions = {
                     if (queue.any { it.status == ChapterStatus.PENDING }) {
-                        IconButton(onClick = { scope.launch { container.clearQueue() } }) { Icon(Icons.Outlined.ClearAll, "Clear queue") }
+                        IconButton(onClick = { scope.launch { container.clearQueue() } }) { Icon(Icons.Outlined.ClearAll, stringResource(R.string.queue_clear)) }
                     }
                 },
             )
@@ -101,13 +104,13 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
             if (queue.isNotEmpty()) {
                 if (running || waiting) {
                     ExtendedFloatingActionButton(
-                        text = { Text("Pause") },
+                        text = { Text(stringResource(R.string.action_pause)) },
                         icon = { Icon(Icons.Outlined.Pause, null) },
                         onClick = { WorkScheduler.pause(context) },
                     )
                 } else {
                     ExtendedFloatingActionButton(
-                        text = { Text("Resume") },
+                        text = { Text(stringResource(R.string.action_resume)) },
                         icon = { Icon(Icons.Outlined.PlayArrow, null) },
                         onClick = { WorkScheduler.startUpscale(context, settings) },
                     )
@@ -118,7 +121,7 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
         if (queue.isEmpty()) {
             EmptyScreen(
                 Icons.AutoMirrored.Outlined.PlaylistAdd,
-                "The queue is empty.\nOpen a manga in the library and tap Upscale.",
+                stringResource(R.string.queue_empty),
                 Modifier.padding(padding),
             )
             return@Scaffold
@@ -133,6 +136,7 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
                     settings = settings,
                     onStartNow = { scope.launch { WorkScheduler.startNow(context, settings) } },
                     onSkipWait = { container.skipSettleWait() },
+                    onIgnoreHeat = { container.ignoreHeatForThisRun() },
                 )
             }
             items(queue, key = { it.relPath }) { ch ->
@@ -152,7 +156,7 @@ fun QueueScreen(container: AppContainer, modifier: Modifier) {
                     },
                     trailingContent = {
                         if (ch.status == ChapterStatus.PENDING) {
-                            IconButton(onClick = { scope.launch { container.dequeue(listOf(ch)) } }) { Icon(Icons.Outlined.Close, "Remove") }
+                            IconButton(onClick = { scope.launch { container.dequeue(listOf(ch)) } }) { Icon(Icons.Outlined.Close, stringResource(R.string.action_remove)) }
                         }
                     },
                 )
@@ -170,6 +174,7 @@ private fun StatusCard(
     settings: AppSettings,
     onStartNow: () -> Unit,
     onSkipWait: () -> Unit,
+    onIgnoreHeat: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
@@ -180,20 +185,34 @@ private fun StatusCard(
         Column(Modifier.padding(16.dp)) {
             when {
                 running -> {
-                    progress.pausedReason?.let {
+                    val pausedText = when {
+                        progress.hot -> stringResource(R.string.queue_paused_hot)
+                        progress.settling -> stringResource(R.string.queue_settle_wait, progress.settleSecondsLeft / 60, progress.settleSecondsLeft % 60)
+                        else -> progress.pausedReason
+                    }
+                    pausedText?.let {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val hot = it.contains("hot")
+                            val hot = progress.hot
                             Icon(if (hot) Icons.Outlined.Thermostat else Icons.Outlined.HourglassTop, null, tint = if (hot) cs.error else cs.primary)
                             Text(it, color = if (hot) cs.error else cs.primary, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 8.dp).weight(1f))
                         }
                         if (progress.settling) {
                             Text(
-                                "Mihon may still be saving this chapter. Start now if the download has finished.",
+                                stringResource(R.string.queue_settle_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp),
                             )
-                            FilledTonalButton(onClick = onSkipWait, modifier = Modifier.padding(top = 8.dp)) { Text("Start now") }
+                            FilledTonalButton(onClick = onSkipWait, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.action_start_now)) }
+                        }
+                        if (progress.hot) {
+                            Text(
+                                stringResource(R.string.queue_hot_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 4.dp),
+                            )
+                            FilledTonalButton(onClick = onIgnoreHeat, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.queue_continue_anyway)) }
                         }
                         Spacer(Modifier.height(8.dp))
                     }
@@ -205,26 +224,27 @@ private fun StatusCard(
                         LinearProgressIndicator(progress = { (progress.page + enginePercent / 100f) / total }, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(6.dp))
                         val remaining = (total - progress.page).coerceAtLeast(0)
-                        val eta = if (progress.avgPageMillis > 0) " · ~${UpscaleWorker.formatEta(remaining * progress.avgPageMillis)} left" else ""
-                        val pct = if (progress.pausedReason == null) " ($enginePercent%)" else ""
-                        Text("Page ${progress.page + 1} of $total$pct$eta", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        val eta = if (progress.avgPageMillis > 0) " · " + stringResource(R.string.queue_eta, UpscaleWorker.formatEta(remaining * progress.avgPageMillis)) else ""
+                        val pct = if (pausedText == null) " ($enginePercent%)" else ""
+                        Text(stringResource(R.string.queue_page_of, progress.page + 1, total) + pct + eta, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     } else {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
                     Text(
-                        "Chapter ${progress.chaptersDone + 1} of ${progress.chaptersTotal.coerceAtLeast(1)}" +
-                            (if (progress.avgPageMillis > 0) " · %.1f s/page".format(progress.avgPageMillis / 1000.0) else "") +
+                        stringResource(R.string.queue_chapter_of, progress.chaptersDone + 1, progress.chaptersTotal.coerceAtLeast(1)) +
+                            (if (progress.avgPageMillis > 0) " · " + stringResource(R.string.queue_seconds_per_page, progress.avgPageMillis / 1000.0) else "") +
                             // relPath is "source/manga/chapter": the running chapter's manga may have its own model.
-                            " · ${settings.forManga(progress.chapterPath?.substringBeforeLast('/') ?: "").configSummary}",
+                            " · ${settings.forManga(progress.chapterPath?.substringBeforeLast('/') ?: "").configSummary(LocalContext.current)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                     Text(
                         if (engine.preparingNpu) {
-                            "Preparing the ${engine.backendLabel} model (first use, can take a minute)…"
+                            stringResource(R.string.queue_preparing_npu, engine.backendLabel(LocalContext.current))
                         } else {
-                            "Running on ${engine.backendLabel}" + (engine.npuNote?.let { " · $it" } ?: "")
+                            stringResource(R.string.queue_running_on, engine.backendLabel(LocalContext.current)) +
+                                (engine.noteText(LocalContext.current)?.let { " · $it" } ?: "")
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = if (engine.preparingNpu) cs.primary else cs.onSurfaceVariant,
@@ -233,21 +253,21 @@ private fun StatusCard(
                 }
                 waiting -> {
                     val reasons = buildList {
-                        if (settings.requireCharging) add("charging")
-                        if (settings.requireBatteryNotLow) add("battery not low")
-                        if (settings.requireDeviceIdle) add("device idle")
+                        if (settings.requireCharging) add(stringResource(R.string.queue_reason_charging))
+                        if (settings.requireBatteryNotLow) add(stringResource(R.string.queue_reason_battery))
+                        if (settings.requireDeviceIdle) add(stringResource(R.string.queue_reason_idle))
                     }
-                    Text("Waiting to start", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.queue_waiting_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Text(
-                        if (reasons.isEmpty()) "Starting soon…" else "Runs when: ${reasons.joinToString(", ")}. Change this in Settings › Background.",
+                        if (reasons.isEmpty()) stringResource(R.string.queue_starting_soon) else stringResource(R.string.queue_runs_when, reasons.joinToString(", ")),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    FilledTonalButton(onClick = onStartNow, modifier = Modifier.padding(top = 8.dp)) { Text("Start now") }
+                    FilledTonalButton(onClick = onStartNow, modifier = Modifier.padding(top = 8.dp)) { Text(stringResource(R.string.action_start_now)) }
                 }
                 else -> {
-                    Text("Paused", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("Tap Resume to continue.", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+                    Text(stringResource(R.string.queue_paused_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.queue_paused_hint), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
                 }
             }
         }

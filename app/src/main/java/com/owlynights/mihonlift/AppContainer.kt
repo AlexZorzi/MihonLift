@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift
 
+import com.owlynights.mihonlift.i18n.localized
 import android.content.Context
 import android.net.Uri
 import com.owlynights.mihonlift.data.AppDatabase
@@ -19,6 +20,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +38,10 @@ data class UpscaleProgress(
     val pausedReason: String? = null,
     /** Waiting for a fresh download to settle; the queue offers "Start now". */
     val settling: Boolean = false,
+    /** Seconds left of the settle wait while [settling]. */
+    val settleSecondsLeft: Int = 0,
+    /** Paused because the phone is hot; the queue offers "Continue anyway". */
+    val hot: Boolean = false,
     val chapterPath: String? = null,
     val manga: String? = null,
     val chapter: String? = null,
@@ -62,6 +71,69 @@ class AppContainer(val context: Context) {
 
     private suspend fun <T> detached(block: suspend () -> T): T = appScope.async { block() }.await()
 
+    init {
+        startSettingsMirror()
+    }
+
+    /**
+     * Mirrors the settings next to the backups in the Mihon folder, so a reinstall can restore them.
+     * Only once onboarding is done: until then the folder may hold a previous install's copy that
+     * the user hasn't decided about yet.
+     */
+    @OptIn(kotlinx.coroutines.FlowPreview::class)
+    private fun startSettingsMirror() {
+        appScope.launch {
+            combine(settings.exportableValues, settings.settings) { values, s -> if (s.onboardingDone && s.treeUri != null) values else null }
+                .distinctUntilChanged()
+                .debounce(3_000)
+                .collect { values ->
+                    if (values == null) return@collect
+                    runCatching { chapterIo()?.writeSettingsCopy(settings.settingsCopy(values)) }
+                        .onFailure { android.util.Log.w("AppContainer", "Could not save the settings copy", it) }
+                }
+        }
+    }
+
+    /** What an earlier MihonLift installation left in a Mihon folder (shown during setup). */
+    data class PreviousInstall(val backedUpChapters: Int, val settingsCopy: org.json.JSONObject?) {
+        val savedAt: Long get() = settingsCopy?.optLong("savedAt") ?: 0L
+        val isEmpty: Boolean get() = backedUpChapters == 0 && settingsCopy == null
+    }
+
+    /**
+     * Finishes onboarding with the picked folder. Runs in the app scope, so the setup screen going
+     * away (or being recreated) can never stop it half-way; every step is logged with its timing.
+     */
+    suspend fun completeOnboarding(treeUri: Uri, restoreCopy: org.json.JSONObject?) = detached {
+        val tag = "Onboarding"
+        val t0 = System.currentTimeMillis()
+        fun step(what: String) = android.util.Log.i(tag, "$what (+${System.currentTimeMillis() - t0} ms)")
+        step("Get started: ${treeUri.lastPathSegment}")
+        settings.setTreeUri(treeUri.toString())
+        step("folder saved")
+        invalidateLocation()
+        if (restoreCopy != null) {
+            settings.importCopy(restoreCopy)
+            step("settings restored from the folder")
+        }
+        settings.setOnboardingDone(true)
+        step("onboarding done")
+        // The first scan can take a while on a big library: don't make the switch wait for it.
+        appScope.launch {
+            val r = scanNow()
+            step("first scan: ${r?.chapters ?: "failed"} chapters")
+        }
+    }
+
+    suspend fun previousInstall(treeUri: Uri): PreviousInstall? = withContext(Dispatchers.IO) {
+        runCatching {
+            val loc = MihonLocation.resolve(context, treeUri) ?: return@runCatching null
+            val store = BackupStore.create(context, loc)
+            val copy = runCatching { store.readMeta(BackupStore.SETTINGS_FILE)?.let { org.json.JSONObject(it.decodeToString()) } }.getOrNull()
+            PreviousInstall(runCatching { store.listChapters().size }.getOrDefault(0), copy).takeUnless { it.isEmpty }
+        }.getOrNull()
+    }
+
     /** Held while a chapter is being written (worker) or restored (UI), so they never overlap. */
     val writeLock = Mutex()
 
@@ -80,6 +152,19 @@ class AppContainer(val context: Context) {
 
     fun clearSkipSettle() {
         _skipSettle.value = false
+    }
+
+    private val _ignoreHeat = MutableStateFlow(false)
+
+    /** True after "Continue anyway" during a heat pause; lasts until the current queue run ends. */
+    val ignoreHeat: StateFlow<Boolean> = _ignoreHeat.asStateFlow()
+
+    fun ignoreHeatForThisRun() {
+        _ignoreHeat.value = true
+    }
+
+    fun clearIgnoreHeat() {
+        _ignoreHeat.value = false
     }
 
     private val _scan = MutableStateFlow(ScanState())
@@ -119,10 +204,27 @@ class AppContainer(val context: Context) {
             _scan.update { it.copy(scanning = true, error = null) }
             try {
                 val s = settings.current()
-                val loc = location() ?: throw IllegalStateException("Mihon folder not accessible. Pick it again in Settings.")
+                val loc = location() ?: throw IllegalStateException(context.localized().getString(R.string.error_folder_not_accessible_long))
                 val io = chapterIo()!!
                 val r = LibraryScanner(db).scan(loc, io, s)
                 _scan.update { ScanState(false, r, null, System.currentTimeMillis()) }
+                if (r.redownloadedPaths.isNotEmpty()) {
+                    // Mihon downloaded these chapters again: the old originals must never be mistaken
+                    // for the new ones. Wait for the write lock (fair, so before the worker's next
+                    // chapter) without holding up the scan.
+                    appScope.launch { writeLock.withLock { io.deleteBackups(r.redownloadedPaths) } }
+                }
+                // Never while a chapter is being written or restored (the worker holds writeLock for a
+                // whole chapter, and may itself be the caller): skip, the next scan cleans up.
+                if (s.deleteOrphanBackups && writeLock.tryLock()) {
+                    try {
+                        val tracked = db.chapters().getAll().mapTo(HashSet()) { it.relPath }
+                        runCatching { io.deleteOrphanOriginals(r.present, tracked) }
+                            .onFailure { android.util.Log.w("AppContainer", "Orphan cleanup failed", it) }
+                    } finally {
+                        writeLock.unlock()
+                    }
+                }
                 if (r.autoQueued > 0) WorkScheduler.startUpscale(context, s)
                 r
             } catch (e: CancellationException) {
@@ -143,8 +245,8 @@ class AppContainer(val context: Context) {
         for ((i, c) in chapters.withIndex()) {
             val fresh = db.chapters().get(c.relPath) ?: continue
             if (fresh.status == ChapterStatus.RUNNING || fresh.status == ChapterStatus.PENDING || fresh.status == ChapterStatus.GONE) continue
-            val hash = s.forManga(fresh.mangaKey).configHash
-            val upToDate = fresh.status in setOf(ChapterStatus.DONE, ChapterStatus.SKIPPED) && fresh.configHash == hash
+            // Upscaled already, whatever the settings were: changed settings apply to new chapters only.
+            val upToDate = fresh.status in setOf(ChapterStatus.DONE, ChapterStatus.SKIPPED)
             if (upToDate && !force) continue
             if (force) db.pages().invalidate(fresh.relPath)
             db.chapters().upsert(
@@ -181,7 +283,7 @@ class AppContainer(val context: Context) {
     data class RestoreSummary(val chapters: Int, val failed: Int, val firstError: String?)
 
     suspend fun restore(chapters: List<ChapterEntity>): RestoreSummary = detached {
-        val io = chapterIo() ?: return@detached RestoreSummary(0, chapters.size, "Mihon folder not accessible")
+        val io = chapterIo() ?: return@detached RestoreSummary(0, chapters.size, context.localized().getString(R.string.error_folder_not_accessible))
         var ok = 0
         var failed = 0
         var firstError: String? = null
@@ -190,7 +292,7 @@ class AppContainer(val context: Context) {
                 val fresh = db.chapters().get(c.relPath) ?: return@withLock
                 if (fresh.status == ChapterStatus.RUNNING) {
                     failed++
-                    firstError = firstError ?: "${fresh.name} is being upscaled"
+                    firstError = firstError ?: context.localized().getString(R.string.error_being_upscaled, fresh.name)
                     return@withLock
                 }
                 val r = io.restore(fresh)

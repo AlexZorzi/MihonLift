@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.compare
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
 import android.graphics.ImageDecoder
 import androidx.compose.foundation.Image
@@ -106,7 +108,7 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
                     Column {
                         Text(chapter?.let { splitChapterName(it.name).first } ?: "", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (pages.isNotEmpty()) {
-                            Text("Page ${pager.currentPage + 1} of ${pages.size}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.queue_page_of, pager.currentPage + 1, pages.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 },
@@ -116,8 +118,8 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
         bottomBar = {
             BottomAppBar {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    SegmentedButton(selected = showOriginal, onClick = { showOriginal = true }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text("Original") }
-                    SegmentedButton(selected = !showOriginal, onClick = { showOriginal = false }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text("Upscaled") }
+                    SegmentedButton(selected = showOriginal, onClick = { showOriginal = true }, shape = SegmentedButtonDefaults.itemShape(0, 2)) { Text(stringResource(R.string.compare_original)) }
+                    SegmentedButton(selected = !showOriginal, onClick = { showOriginal = false }, shape = SegmentedButtonDefaults.itemShape(1, 2)) { Text(stringResource(R.string.compare_upscaled)) }
                 }
             }
         },
@@ -126,7 +128,7 @@ fun CompareScreen(container: AppContainer, relPath: String, onBack: () -> Unit) 
             val p = preview
             when {
                 chapter == null || p == null -> CircularProgressIndicator(Modifier.align(Alignment.Center))
-                pages.isEmpty() -> Text("No pages", Modifier.align(Alignment.Center))
+                pages.isEmpty() -> Text(stringResource(R.string.compare_no_pages), Modifier.align(Alignment.Center))
                 else -> HorizontalPager(state = pager, beyondViewportPageCount = 0, modifier = Modifier.fillMaxSize()) { index ->
                     val original by produceState<Loaded?>(null, p, index) { value = withContext(Dispatchers.IO) { decodeForDisplay(p.original(index)) } }
                     val current by produceState<Loaded?>(null, p, index, tick) { value = withContext(Dispatchers.IO) { decodeForDisplay(p.current(index)) } }
@@ -149,13 +151,14 @@ private fun ComparePage(original: Loaded?, current: Loaded?, showOriginal: Boole
     val shown = if (showOriginal) original else current
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+            val notAvailable = stringResource(R.string.compare_not_available)
             fun describe(l: Loaded?) = when {
                 l == null -> "…"
-                l.bitmap == null -> "not available"
+                l.bitmap == null -> notAvailable
                 else -> "${l.width}×${l.height} · ${formatBytes(l.bytes.toLong())}"
             }
             val o = describe(original)
-            val c = if (pending) "not upscaled yet" else describe(current)
+            val c = if (pending) stringResource(R.string.compare_pending_short) else describe(current)
             Text("$o  →  $c", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Box(
@@ -180,20 +183,20 @@ private fun ComparePage(original: Loaded?, current: Loaded?, showOriginal: Boole
                 !showOriginal && pending -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Icon(Icons.Outlined.HourglassEmpty, null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(48.dp))
                     Text(
-                        "Not upscaled yet",
+                        stringResource(R.string.compare_pending_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 12.dp),
                     )
                     Text(
-                        "This page is still in the queue. Tap to see the original.",
+                        stringResource(R.string.compare_pending_text),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 4.dp),
                     )
                 }
                 shown == null -> CircularProgressIndicator()
-                shown.bitmap == null -> Icon(Icons.Outlined.BrokenImage, "Not available", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                shown.bitmap == null -> Icon(Icons.Outlined.BrokenImage, stringResource(R.string.compare_not_available), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 else -> Image(
                     bitmap = shown.bitmap.asImageBitmap(),
                     contentDescription = null,

@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -52,15 +54,16 @@ object Routes {
     const val STORAGE = "storage"
     const val ENGINE = "engine"
     const val ABOUT = "about"
+    const val LOGS = "logs"
 
     fun manga(source: String, manga: String) = "manga/${Uri.encode(source)}/${Uri.encode(manga)}"
     fun compare(relPath: String) = "compare/${Uri.encode(relPath)}"
 }
 
-private enum class Tab(val label: String, val selected: ImageVector, val unselected: ImageVector) {
-    LIBRARY("Library", Icons.Filled.CollectionsBookmark, Icons.Outlined.CollectionsBookmark),
-    QUEUE("Queue", Icons.Filled.Upload, Icons.Outlined.Upload),
-    MORE("More", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz),
+private enum class Tab(@androidx.annotation.StringRes val labelRes: Int, val selected: ImageVector, val unselected: ImageVector) {
+    LIBRARY(R.string.tab_library, Icons.Filled.CollectionsBookmark, Icons.Outlined.CollectionsBookmark),
+    QUEUE(R.string.tab_queue, Icons.Filled.Upload, Icons.Outlined.Upload),
+    MORE(R.string.tab_more, Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz),
 }
 
 @Composable
@@ -91,6 +94,7 @@ fun AppNavigation(container: AppContainer) {
         composable(Routes.STORAGE) { StorageScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.ENGINE) { EngineTestScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.ABOUT) { AboutScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.LOGS) { com.owlynights.mihonlift.ui.logs.LogsScreen(container, onBack = { nav.popBackStack() }) }
     }
 }
 
@@ -102,19 +106,20 @@ private fun Home(container: AppContainer, nav: NavHostController) {
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEachIndexed { i, t ->
+                    val label = stringResource(t.labelRes)
                     NavigationBarItem(
                         selected = tab == i,
                         onClick = { tab = i },
                         icon = {
                             if (t == Tab.QUEUE && queue.isNotEmpty()) {
                                 BadgedBox(badge = { androidx.compose.material3.Badge { Text("${queue.size}") } }) {
-                                    Icon(if (tab == i) t.selected else t.unselected, t.label)
+                                    Icon(if (tab == i) t.selected else t.unselected, label)
                                 }
                             } else {
-                                Icon(if (tab == i) t.selected else t.unselected, t.label)
+                                Icon(if (tab == i) t.selected else t.unselected, label)
                             }
                         },
-                        label = { Text(t.label) },
+                        label = { Text(label) },
                     )
                 }
             }
@@ -131,6 +136,7 @@ private fun Home(container: AppContainer, nav: NavHostController) {
                 onStorage = { nav.navigate(Routes.STORAGE) },
                 onEngine = { nav.navigate(Routes.ENGINE) },
                 onAbout = { nav.navigate(Routes.ABOUT) },
+                onLogs = { nav.navigate(Routes.LOGS) },
                 onQueue = { tab = Tab.QUEUE.ordinal },
             )
         }
@@ -139,5 +145,5 @@ private fun Home(container: AppContainer, nav: NavHostController) {
 
 @Composable
 fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
 }

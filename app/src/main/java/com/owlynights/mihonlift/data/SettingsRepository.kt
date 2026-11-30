@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.data
 
+import com.owlynights.mihonlift.R
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -66,9 +67,13 @@ data class AppSettings(
     val backups: Boolean = true,
     /** Delete backups older than N days. 0 = keep forever. */
     val backupRetentionDays: Int = 0,
+    /** Delete the originals of chapters that no longer exist in Mihon (manga removed, chapter deleted). */
+    val deleteOrphanBackups: Boolean = true,
     val requireCharging: Boolean = true,
     val requireBatteryNotLow: Boolean = true,
     val requireDeviceIdle: Boolean = false,
+    /** Pause the queue while Android reports severe heat (or worse). */
+    val thermalPause: Boolean = true,
     val autoUpscaleNewDownloads: Boolean = false,
     val excludedSources: Set<String> = emptySet(),
     val excludedManga: Set<String> = emptySet(),
@@ -116,13 +121,17 @@ data class AppSettings(
             return digest.take(6).joinToString("") { "%02x".format(it) }
         }
 
-    val configSummary: String
-        get() {
-            val cfg = engineConfig
-            val noiseLabel = cfg.model.noiseLevels.firstOrNull { it.first == cfg.effectiveNoise }?.second
-            return listOfNotNull(cfg.model.label, "${cfg.effectiveScale}x", noiseLabel, colorModel?.let { "color: ${it.label}" })
-                .joinToString(" · ")
-        }
+    /** "Real-CUGAN SE · 2x · Conservative", in the app's language. */
+    fun configSummary(context: Context): String {
+        val cfg = engineConfig
+        val noiseLabel = cfg.model.noiseLabelRes(cfg.effectiveNoise)?.let { context.getString(it) }
+        return listOfNotNull(
+            cfg.model.label,
+            "${cfg.effectiveScale}x",
+            noiseLabel,
+            colorModel?.let { context.getString(R.string.summary_color_model, it.label) },
+        ).joinToString(" · ")
+    }
 
     fun isExcluded(source: String, mangaKey: String): Boolean = source in excludedSources || mangaKey in excludedManga
 
@@ -159,9 +168,11 @@ class SettingsRepository(private val context: Context) {
         val convertPngToWebp = booleanPreferencesKey("png_to_webp")
         val backups = booleanPreferencesKey("backups")
         val backupRetentionDays = intPreferencesKey("backup_retention_days")
+        val deleteOrphanBackups = booleanPreferencesKey("delete_orphan_backups")
         val requireCharging = booleanPreferencesKey("require_charging")
         val requireBatteryNotLow = booleanPreferencesKey("require_battery_not_low")
         val requireDeviceIdle = booleanPreferencesKey("require_device_idle")
+        val thermalPause = booleanPreferencesKey("thermal_pause")
         val autoUpscale = booleanPreferencesKey("auto_upscale")
         val excludedSources = stringSetPreferencesKey("excluded_sources")
         val excludedManga = stringSetPreferencesKey("excluded_manga")
@@ -193,9 +204,11 @@ class SettingsRepository(private val context: Context) {
             convertPngToWebp = p[Keys.convertPngToWebp] ?: d.convertPngToWebp,
             backups = p[Keys.backups] ?: d.backups,
             backupRetentionDays = p[Keys.backupRetentionDays] ?: d.backupRetentionDays,
+            deleteOrphanBackups = p[Keys.deleteOrphanBackups] ?: d.deleteOrphanBackups,
             requireCharging = p[Keys.requireCharging] ?: d.requireCharging,
             requireBatteryNotLow = p[Keys.requireBatteryNotLow] ?: d.requireBatteryNotLow,
             requireDeviceIdle = p[Keys.requireDeviceIdle] ?: d.requireDeviceIdle,
+            thermalPause = p[Keys.thermalPause] ?: d.thermalPause,
             autoUpscaleNewDownloads = p[Keys.autoUpscale] ?: d.autoUpscaleNewDownloads,
             excludedSources = p[Keys.excludedSources] ?: emptySet(),
             excludedManga = p[Keys.excludedManga] ?: emptySet(),
@@ -231,9 +244,11 @@ class SettingsRepository(private val context: Context) {
     suspend fun setConvertPngToWebp(v: Boolean) = edit { it[Keys.convertPngToWebp] = v }
     suspend fun setBackups(v: Boolean) = edit { it[Keys.backups] = v }
     suspend fun setBackupRetentionDays(v: Int) = edit { it[Keys.backupRetentionDays] = v }
+    suspend fun setDeleteOrphanBackups(v: Boolean) = edit { it[Keys.deleteOrphanBackups] = v }
     suspend fun setRequireCharging(v: Boolean) = edit { it[Keys.requireCharging] = v }
     suspend fun setRequireBatteryNotLow(v: Boolean) = edit { it[Keys.requireBatteryNotLow] = v }
     suspend fun setRequireDeviceIdle(v: Boolean) = edit { it[Keys.requireDeviceIdle] = v }
+    suspend fun setThermalPause(v: Boolean) = edit { it[Keys.thermalPause] = v }
     suspend fun setAutoUpscale(v: Boolean) = edit { it[Keys.autoUpscale] = v }
     suspend fun setThemeMode(v: Int) = edit { it[Keys.themeMode] = v }
     suspend fun setAnalyticsEnabled(v: Boolean) = edit { it[Keys.analytics] = v }
@@ -258,5 +273,67 @@ class SettingsRepository(private val context: Context) {
 
     private suspend fun edit(block: (androidx.datastore.preferences.core.MutablePreferences) -> Unit) {
         context.dataStore.edit { block(it) }
+    }
+
+    // ------------------------------------------------------------ settings copy (reinstall)
+
+    /**
+     * Every stored setting except the ones tied to this installation, as JSON values tagged with
+     * their type. Mirrored to the Mihon folder so a reinstall can restore them (see AppContainer).
+     */
+    val exportableValues: Flow<String> = context.dataStore.data.map { valuesJson(it).toString() }
+
+    private fun valuesJson(p: Preferences): JSONObject {
+        val values = JSONObject()
+        for ((key, v) in p.asMap()) {
+            if (key.name in NOT_EXPORTED) continue
+            val entry = when (v) {
+                is Boolean -> JSONObject().put("t", "b").put("v", v)
+                is Int -> JSONObject().put("t", "i").put("v", v)
+                is Long -> JSONObject().put("t", "l").put("v", v)
+                is Float -> JSONObject().put("t", "f").put("v", v.toDouble())
+                is String -> JSONObject().put("t", "s").put("v", v)
+                is Set<*> -> JSONObject().put("t", "ss").put("v", org.json.JSONArray(v.map { it.toString() }))
+                else -> continue
+            }
+            values.put(key.name, entry)
+        }
+        return values
+    }
+
+    fun settingsCopy(valuesJson: String): JSONObject = JSONObject()
+        .put("app", "MihonLift")
+        .put("format", 1)
+        .put("appVersion", com.owlynights.mihonlift.BuildConfig.VERSION_NAME)
+        .put("savedAt", System.currentTimeMillis())
+        .put("values", JSONObject(valuesJson))
+
+    /** Applies a settings copy written by [settingsCopy]; unknown or mistyped entries are skipped. */
+    suspend fun importCopy(copy: JSONObject) {
+        val values = copy.optJSONObject("values") ?: return
+        edit { prefs ->
+            for (name in values.keys()) {
+                if (name in NOT_EXPORTED) continue
+                val e = values.optJSONObject(name) ?: continue
+                runCatching {
+                    when (e.getString("t")) {
+                        "b" -> prefs[booleanPreferencesKey(name)] = e.getBoolean("v")
+                        "i" -> prefs[intPreferencesKey(name)] = e.getInt("v")
+                        "l" -> prefs[androidx.datastore.preferences.core.longPreferencesKey(name)] = e.getLong("v")
+                        "f" -> prefs[androidx.datastore.preferences.core.floatPreferencesKey(name)] = e.getDouble("v").toFloat()
+                        "s" -> prefs[stringPreferencesKey(name)] = e.getString("v")
+                        "ss" -> {
+                            val arr = e.getJSONArray("v")
+                            prefs[stringSetPreferencesKey(name)] = (0 until arr.length()).map { arr.getString(it) }.toSet()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    companion object {
+        /** Tied to this installation / asked again on first run: never copied between installs. */
+        private val NOT_EXPORTED = setOf("tree_uri", "onboarding_done", "analytics_enabled")
     }
 }

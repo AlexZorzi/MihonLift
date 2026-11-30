@@ -6,7 +6,21 @@ import com.owlynights.mihonlift.data.ChapterEntity
 import com.owlynights.mihonlift.data.ChapterStatus
 import com.owlynights.mihonlift.data.ChapterType
 
-data class ScanResult(val chapters: Int, val added: Int, val removed: Int, val redownloaded: Int, val autoQueued: Int)
+data class ScanResult(
+    val chapters: Int,
+    val added: Int,
+    val removed: Int,
+    val redownloaded: Int,
+    val autoQueued: Int,
+    /**
+     * Every chapter-level entry under downloads/ ("source/manga/name"), including ones the scan
+     * skipped (unreadable or empty folders, Mihon's "_tmp" / ".tmp" in-progress names, which are
+     * also listed under their final name). Used to find backups of chapters that no longer exist.
+     */
+    val present: Set<String> = emptySet(),
+    /** Chapters Mihon downloaded again since we upscaled them: their old backups are stale. */
+    val redownloadedPaths: List<String> = emptyList(),
+)
 
 /**
  * Walks downloads/<source>/<manga>/<chapter dir | chapter.cbz> and syncs the Room cache.
@@ -31,11 +45,15 @@ class LibraryScanner(private val db: AppDatabase) {
     suspend fun scan(location: MihonLocation, io: ChapterIo, settings: AppSettings): ScanResult {
         val tree = location.tree
         val found = ArrayList<Found>()
+        val present = HashSet<String>()
         for (source in tree.list(location.downloads.documentId)) {
             if (!source.isDirectory || source.name.startsWith(".")) continue
             for (manga in tree.list(source.documentId)) {
                 if (!manga.isDirectory || manga.name.startsWith(".")) continue
                 for (entry in tree.list(manga.documentId)) {
+                    val base = "${source.name}/${manga.name}/"
+                    present += base + entry.name
+                    present += base + entry.name.removeSuffix(TMP_SUFFIX).removeSuffix(".tmp")
                     if (entry.name.endsWith(TMP_SUFFIX) || entry.name.startsWith(".")) continue
                     val rel = "${source.name}/${manga.name}/${entry.name}"
                     if (entry.isDirectory) {
@@ -84,6 +102,8 @@ class LibraryScanner(private val db: AppDatabase) {
         var redownloaded = 0
         var autoQueued = 0
         val clearJournal = ArrayList<String>()
+        val redownloadedPaths = ArrayList<String>()
+        var backedUp: Set<String>? = null
         val upserts = ArrayList<ChapterEntity>(found.size)
 
         for (f in found) {
@@ -92,7 +112,14 @@ class LibraryScanner(private val db: AppDatabase) {
             if (old?.status == ChapterStatus.RUNNING) continue
             var e = if (old == null) {
                 added++
-                val marker = if (f.type == ChapterType.FOLDER) io.readFolderMarker(f.doc.documentId) else null
+                // First time we see this chapter (new install, or a folder an earlier install worked
+                // on): recognize our own work from the marker and the originals backup.
+                val marker = when (f.type) {
+                    ChapterType.FOLDER -> io.readFolderMarker(f.doc.documentId)
+                    ChapterType.CBZ -> io.readCbzMarker(f.doc.documentId)
+                }
+                val backups = backedUp ?: io.backedUpChapters().also { backedUp = it }
+                val markerPages = marker?.let { it.optInt("pages") + it.optInt("skipped") } ?: 0
                 ChapterEntity(
                     relPath = f.relPath,
                     source = f.source,
@@ -100,10 +127,13 @@ class LibraryScanner(private val db: AppDatabase) {
                     name = f.name,
                     type = f.type,
                     documentId = f.doc.documentId,
-                    pageCount = f.pageCount,
+                    pageCount = if (f.type == ChapterType.CBZ) markerPages else f.pageCount,
                     sizeBytes = f.size,
                     lastModified = f.lastModified,
                     fingerprint = f.fingerprint,
+                    hasBackup = f.relPath in backups,
+                    pagesDone = marker?.optInt("pages") ?: 0,
+                    pagesSkipped = marker?.optInt("skipped") ?: 0,
                     status = if (marker != null) ChapterStatus.DONE else ChapterStatus.NEW,
                     configHash = marker?.optString("configHash")?.ifEmpty { null },
                     configSummary = marker?.optString("summary")?.ifEmpty { null },
@@ -130,6 +160,7 @@ class LibraryScanner(private val db: AppDatabase) {
                         hasBackup = false
                         redownloaded++
                         clearJournal += f.relPath
+                        if (old.hasBackup) redownloadedPaths += f.relPath
                     }
                 }
                 old.copy(
@@ -163,7 +194,7 @@ class LibraryScanner(private val db: AppDatabase) {
             db.pages().clearChapters(removed)
         }
         if (clearJournal.isNotEmpty()) db.pages().clearChapters(clearJournal)
-        return ScanResult(found.size, added, removed.size, redownloaded, autoQueued)
+        return ScanResult(found.size, added, removed.size, redownloaded, autoQueued, present, redownloadedPaths)
     }
 
     companion object {

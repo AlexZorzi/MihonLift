@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.library
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -76,10 +78,10 @@ import kotlinx.coroutines.launch
 
 data class MangaItem(val source: String, val manga: String, val chapters: List<ChapterEntity>, val hash: String) {
     val key get() = "$source/$manga"
-    private val statuses = chapters.map { it.displayStatus(hash) }
+    private val statuses = chapters.map { it.displayStatus() }
     val total get() = chapters.size
     val upscaled get() = statuses.count { it == DisplayStatus.DONE || it == DisplayStatus.SKIPPED }
-    val remaining get() = statuses.count { it == DisplayStatus.NEW || it == DisplayStatus.OUTDATED || it == DisplayStatus.FAILED }
+    val remaining get() = statuses.count { it == DisplayStatus.NEW || it == DisplayStatus.FAILED }
     val active get() = statuses.any { it == DisplayStatus.RUNNING || it == DisplayStatus.QUEUED }
     val lastModified get() = chapters.maxOfOrNull { it.lastModified } ?: 0L
 }
@@ -96,6 +98,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val scan by container.scan.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val res = androidx.compose.ui.platform.LocalContext.current.resources
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
@@ -103,7 +106,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
 
     val all = remember(chapters, settings) { groupManga(chapters.orEmpty(), settings) }
     val sources = remember(all) { all.map { it.source }.distinct().sorted() }
-    val tabs = if (sources.size > 1) listOf("All") + sources else emptyList()
+    val tabs = if (sources.size > 1) listOf(stringResource(R.string.library_all_sources)) + sources else emptyList()
     if (tab >= tabs.size.coerceAtLeast(1)) tab = 0
     val visible = all
         .filter { tabs.isEmpty() || tab == 0 || it.source == tabs[tab] }
@@ -123,7 +126,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                             TextField(
                                 value = query,
                                 onValueChange = { query = it },
-                                placeholder = { Text("Search…") },
+                                placeholder = { Text(stringResource(R.string.library_search_hint)) },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                                 colors = TextFieldDefaults.colors(
@@ -136,7 +139,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                             )
                         } else {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Library")
+                                Text(stringResource(R.string.tab_library))
                                 if (all.isNotEmpty()) {
                                     Box(Modifier.padding(start = 8.dp)) {
                                         Badge("${all.size}", MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.colorScheme.onSecondaryContainer)
@@ -150,27 +153,27 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                             IconButton(onClick = {
                                 searching = false
                                 query = ""
-                            }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
+                            }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.library_close_search)) }
                         }
                     },
                     actions = {
                         if (searching) {
-                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, "Clear") }
+                            if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Outlined.Close, stringResource(R.string.action_clear)) }
                         } else {
-                            IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, "Search") }
-                            IconButton(onClick = { scope.launch { container.scanNow() } }) { Icon(Icons.Outlined.Refresh, "Update library") }
+                            IconButton(onClick = { searching = true }) { Icon(Icons.Outlined.Search, stringResource(R.string.action_search)) }
+                            IconButton(onClick = { scope.launch { container.scanNow() } }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.library_update)) }
                             Box {
-                                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+                                IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.action_more)) }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(
-                                        text = { Text("Upscale everything not upscaled") },
+                                        text = { Text(stringResource(R.string.library_upscale_all)) },
                                         leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                val targets = visible.flatMap { m -> m.chapters.filter { it.displayStatus(m.hash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED) } }
+                                                val targets = visible.flatMap { m -> m.chapters.filter { it.displayStatus() in setOf(DisplayStatus.NEW, DisplayStatus.FAILED) } }
                                                 val n = container.enqueue(targets)
-                                                snackbar.showSnackbar(if (n > 0) "$n chapter(s) added to the queue" else "Nothing to upscale")
+                                                snackbar.showSnackbar(if (n > 0) res.getQuantityString(R.plurals.chapters_queued, n, n) else res.getString(R.string.library_nothing_to_upscale))
                                             }
                                         },
                                     )
@@ -199,9 +202,9 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                 chapters == null -> Unit
                 all.isEmpty() -> EmptyScreen(
                     Icons.Outlined.CollectionsBookmark,
-                    if (scan.scanning) "Scanning Mihon downloads…" else "No downloaded chapters found.\nDownload chapters in Mihon, then pull to refresh.",
+                    stringResource(if (scan.scanning) R.string.library_scanning else R.string.library_empty),
                 )
-                visible.isEmpty() -> EmptyScreen(Icons.Outlined.Search, "No results")
+                visible.isEmpty() -> EmptyScreen(Icons.Outlined.Search, stringResource(R.string.library_no_results))
                 else -> LazyVerticalGrid(
                     columns = GridCells.Adaptive(112.dp),
                     contentPadding = PaddingValues(8.dp),
@@ -267,7 +270,7 @@ private fun MangaCover(container: AppContainer, m: MangaItem, onClick: () -> Uni
         }
         if (m.active) {
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
-                Icon(Icons.Outlined.AutoAwesome, "Upscaling", tint = Color.White, modifier = Modifier.background(cs.primary, RoundedCornerShape(50)).padding(3.dp))
+                Icon(Icons.Outlined.AutoAwesome, stringResource(R.string.status_upscaling), tint = Color.White, modifier = Modifier.background(cs.primary, RoundedCornerShape(50)).padding(3.dp))
             }
         }
     }
