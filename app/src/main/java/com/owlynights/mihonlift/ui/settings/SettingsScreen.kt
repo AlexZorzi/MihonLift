@@ -374,13 +374,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
 @Composable
 private fun UnrestrictedBackgroundPreference() {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val power = remember { context.getSystemService(android.os.PowerManager::class.java) }
-    var exempt by remember { mutableStateOf(power.isIgnoringBatteryOptimizations(context.packageName)) }
-    // Re-read when coming back from the system prompt or settings.
-    androidx.lifecycle.compose.LifecycleResumeEffect(Unit) {
-        exempt = power.isIgnoringBatteryOptimizations(context.packageName)
-        onPauseOrDispose { }
-    }
+    val exempt = com.owlynights.mihonlift.ui.components.rememberBatteryExempt()
     TextPreference(
         title = "Unrestricted background",
         subtitle = if (exempt) {
@@ -389,19 +383,6 @@ private fun UnrestrictedBackgroundPreference() {
             "Off: Android may pause background upscaling every ~10 minutes. Tap to allow"
         },
         icon = Icons.Outlined.BatterySaver,
-        onClick = {
-            val intent = if (exempt) {
-                // Already allowed: open the system list so it can be turned off again.
-                android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
-            } else {
-                android.content.Intent(
-                    android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    android.net.Uri.parse("package:${context.packageName}"),
-                )
-            }
-            runCatching { context.startActivity(intent) }.onFailure {
-                runCatching { context.startActivity(android.content.Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
-            }
-        },
+        onClick = { com.owlynights.mihonlift.ui.components.openBatteryExemption(context, exempt) },
     )
 }

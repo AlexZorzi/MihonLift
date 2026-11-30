@@ -38,6 +38,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import com.owlynights.mihonlift.Links
 import com.owlynights.mihonlift.R
+import com.owlynights.mihonlift.ui.components.openBatteryExemption
+import com.owlynights.mihonlift.ui.components.rememberBatteryExempt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -56,6 +58,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BatterySaver
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Restore
@@ -386,7 +389,7 @@ private fun SetupPage(container: AppContainer) {
     }
 
     PageColumn {
-        PageHeader(Icons.Outlined.Tune, "Set up", "Three quick things and you're ready.")
+        PageHeader(Icons.Outlined.Tune, "Set up", "A few quick things and you're ready.")
 
         StepCard(
             icon = Icons.Outlined.Folder,
@@ -460,6 +463,20 @@ private fun SetupPage(container: AppContainer) {
                 } else {
                     OutlinedButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
                 }
+            }
+        }
+
+        val batteryExempt = rememberBatteryExempt()
+        StepCard(
+            icon = Icons.Outlined.BatterySaver,
+            title = "Background upscaling",
+            body = "Lets upscaling run in the background without Android pausing it every ~10 minutes. " +
+                "Recommended. You can change it later in Settings › Background.",
+        ) {
+            if (batteryExempt) {
+                StatusLine(Icons.Filled.CheckCircle, "Unrestricted", MaterialTheme.colorScheme.tertiary)
+            } else {
+                OutlinedButton(onClick = { openBatteryExemption(context, false) }) { Text("Allow unrestricted background") }
             }
         }
 
