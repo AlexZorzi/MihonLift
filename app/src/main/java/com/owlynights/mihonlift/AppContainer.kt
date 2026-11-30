@@ -245,8 +245,8 @@ class AppContainer(val context: Context) {
         for ((i, c) in chapters.withIndex()) {
             val fresh = db.chapters().get(c.relPath) ?: continue
             if (fresh.status == ChapterStatus.RUNNING || fresh.status == ChapterStatus.PENDING || fresh.status == ChapterStatus.GONE) continue
-            val hash = s.forManga(fresh.mangaKey).configHash
-            val upToDate = fresh.status in setOf(ChapterStatus.DONE, ChapterStatus.SKIPPED) && fresh.configHash == hash
+            // Upscaled already, whatever the settings were: changed settings apply to new chapters only.
+            val upToDate = fresh.status in setOf(ChapterStatus.DONE, ChapterStatus.SKIPPED)
             if (upToDate && !force) continue
             if (force) db.pages().invalidate(fresh.relPath)
             db.chapters().upsert(

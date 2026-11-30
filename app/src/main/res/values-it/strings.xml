@@ -10,7 +10,6 @@
     <string name="status_queued">In coda</string>
     <string name="status_upscaling">In miglioramento</string>
     <string name="status_upscaled">Migliorato</string>
-    <string name="status_outdated">Migliorato con impostazioni precedenti</string>
     <string name="status_skipped">Saltato</string>
     <string name="status_failed">Non riuscito</string>
     <string name="status_deleted">Eliminato</string>
@@ -196,7 +195,7 @@
     <string name="theme_system">Segui il sistema</string>
     <string name="theme_light">Chiaro</string>
     <string name="theme_dark">Scuro</string>
-    <string name="settings_id_note">ID impostazioni %1$s: i capitoli migliorati con altre impostazioni di output risultano non aggiornati.</string>
+    <string name="settings_id_note">ID impostazioni %1$s. Le modifiche valgono per i capitoli migliorati da ora in poi; quelli già migliorati restano così. Usa \"Migliora di nuovo\" per rifarne uno.</string>
     <string name="backups_off_title">Disattivare i backup?</string>
     <string name="backups_off_text">Da ora le pagine migliorate vengono sovrascritte senza conservare l\'originale. Non potrai ripristinarle né rielaborarle con altre impostazioni.</string>
     <string name="action_turn_off">Disattiva</string>

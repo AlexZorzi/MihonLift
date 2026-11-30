@@ -13,7 +13,6 @@
     <string name="status_queued">Queued</string>
     <string name="status_upscaling">Upscaling</string>
     <string name="status_upscaled">Upscaled</string>
-    <string name="status_outdated">Upscaled with older settings</string>
     <string name="status_skipped">Skipped</string>
     <string name="status_failed">Failed</string>
     <string name="status_deleted">Deleted</string>
@@ -199,7 +198,7 @@
     <string name="theme_system">Follow system</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
-    <string name="settings_id_note">Settings id %1$s: chapters upscaled with other output settings show as outdated.</string>
+    <string name="settings_id_note">Settings id %1$s. Changed settings apply to chapters upscaled from now on; already upscaled chapters keep theirs. Use Upscale again to redo one.</string>
     <string name="backups_off_title">Turn off backups?</string>
     <string name="backups_off_text">Pages upscaled from now on are overwritten without keeping the original. You will not be able to restore them or re-run them with other settings.</string>
     <string name="action_turn_off">Turn off</string>

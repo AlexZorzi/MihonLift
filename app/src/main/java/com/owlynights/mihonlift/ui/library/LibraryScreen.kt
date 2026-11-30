@@ -78,10 +78,10 @@ import kotlinx.coroutines.launch
 
 data class MangaItem(val source: String, val manga: String, val chapters: List<ChapterEntity>, val hash: String) {
     val key get() = "$source/$manga"
-    private val statuses = chapters.map { it.displayStatus(hash) }
+    private val statuses = chapters.map { it.displayStatus() }
     val total get() = chapters.size
     val upscaled get() = statuses.count { it == DisplayStatus.DONE || it == DisplayStatus.SKIPPED }
-    val remaining get() = statuses.count { it == DisplayStatus.NEW || it == DisplayStatus.OUTDATED || it == DisplayStatus.FAILED }
+    val remaining get() = statuses.count { it == DisplayStatus.NEW || it == DisplayStatus.FAILED }
     val active get() = statuses.any { it == DisplayStatus.RUNNING || it == DisplayStatus.QUEUED }
     val lastModified get() = chapters.maxOfOrNull { it.lastModified } ?: 0L
 }
@@ -171,7 +171,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                                         onClick = {
                                             menu = false
                                             scope.launch {
-                                                val targets = visible.flatMap { m -> m.chapters.filter { it.displayStatus(m.hash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED) } }
+                                                val targets = visible.flatMap { m -> m.chapters.filter { it.displayStatus() in setOf(DisplayStatus.NEW, DisplayStatus.FAILED) } }
                                                 val n = container.enqueue(targets)
                                                 snackbar.showSnackbar(if (n > 0) res.getQuantityString(R.plurals.chapters_queued, n, n) else res.getString(R.string.library_nothing_to_upscale))
                                             }

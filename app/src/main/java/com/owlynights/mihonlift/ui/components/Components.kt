@@ -22,7 +22,6 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
-import androidx.compose.material.icons.outlined.Update
 import androidx.compose.material.icons.outlined.ArrowCircleUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -234,14 +233,18 @@ fun BadgeGroup(content: @Composable () -> Unit) {
     }
 }
 
-enum class DisplayStatus { NEW, QUEUED, RUNNING, DONE, OUTDATED, SKIPPED, FAILED, GONE, RESTORED }
+enum class DisplayStatus { NEW, QUEUED, RUNNING, DONE, SKIPPED, FAILED, GONE, RESTORED }
 
-fun ChapterEntity.displayStatus(currentHash: String): DisplayStatus = when (status) {
+/**
+ * An upscaled chapter stays upscaled when settings or a manga's model change later: new settings
+ * apply to chapters upscaled from then on ("Upscale again" redoes one on purpose).
+ */
+fun ChapterEntity.displayStatus(): DisplayStatus = when (status) {
     ChapterStatus.NEW -> DisplayStatus.NEW
     ChapterStatus.PENDING -> DisplayStatus.QUEUED
     ChapterStatus.RUNNING -> DisplayStatus.RUNNING
-    ChapterStatus.DONE -> if (configHash == currentHash) DisplayStatus.DONE else DisplayStatus.OUTDATED
-    ChapterStatus.SKIPPED -> if (configHash == currentHash) DisplayStatus.SKIPPED else DisplayStatus.OUTDATED
+    ChapterStatus.DONE -> DisplayStatus.DONE
+    ChapterStatus.SKIPPED -> DisplayStatus.SKIPPED
     ChapterStatus.FAILED -> DisplayStatus.FAILED
     ChapterStatus.GONE -> DisplayStatus.GONE
     ChapterStatus.RESTORED -> DisplayStatus.RESTORED
@@ -254,7 +257,6 @@ fun DisplayStatus.label(): String = stringResource(
         DisplayStatus.QUEUED -> R.string.status_queued
         DisplayStatus.RUNNING -> R.string.status_upscaling
         DisplayStatus.DONE -> R.string.status_upscaled
-        DisplayStatus.OUTDATED -> R.string.status_outdated
         DisplayStatus.SKIPPED -> R.string.status_skipped
         DisplayStatus.FAILED -> R.string.status_failed
         DisplayStatus.GONE -> R.string.status_deleted
@@ -275,7 +277,6 @@ fun ChapterStatusIcon(status: DisplayStatus, progress: Float?, modifier: Modifie
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
             DisplayStatus.DONE -> Icon(Icons.Filled.CheckCircle, stringResource(R.string.status_upscaled), tint = cs.tertiary)
-            DisplayStatus.OUTDATED -> Icon(Icons.Outlined.Update, stringResource(R.string.status_outdated), tint = cs.primary)
             DisplayStatus.SKIPPED -> Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.status_skipped), tint = cs.onSurfaceVariant)
             DisplayStatus.FAILED -> Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.status_failed), tint = cs.error)
             DisplayStatus.GONE -> Icon(Icons.Outlined.Block, stringResource(R.string.status_deleted), tint = cs.onSurfaceVariant)

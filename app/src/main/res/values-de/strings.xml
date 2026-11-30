@@ -10,7 +10,6 @@
     <string name="status_queued">In der Warteschlange</string>
     <string name="status_upscaling">Wird hochskaliert</string>
     <string name="status_upscaled">Hochskaliert</string>
-    <string name="status_outdated">Mit älteren Einstellungen hochskaliert</string>
     <string name="status_skipped">Übersprungen</string>
     <string name="status_failed">Fehlgeschlagen</string>
     <string name="status_deleted">Gelöscht</string>
@@ -196,7 +195,7 @@
     <string name="theme_system">Wie System</string>
     <string name="theme_light">Hell</string>
     <string name="theme_dark">Dunkel</string>
-    <string name="settings_id_note">Einstellungs-ID %1$s: Kapitel, die mit anderen Ausgabeeinstellungen hochskaliert wurden, gelten als veraltet.</string>
+    <string name="settings_id_note">Einstellungs-ID %1$s. Geänderte Einstellungen gelten für Kapitel, die ab jetzt hochskaliert werden; bereits hochskalierte behalten ihre. Mit „Erneut hochskalieren“ machst du eines neu.</string>
     <string name="backups_off_title">Sicherungen ausschalten?</string>
     <string name="backups_off_text">Ab jetzt hochskalierte Seiten werden überschrieben, ohne das Original zu behalten. Du kannst sie dann weder wiederherstellen noch mit anderen Einstellungen neu verarbeiten.</string>
     <string name="action_turn_off">Ausschalten</string>

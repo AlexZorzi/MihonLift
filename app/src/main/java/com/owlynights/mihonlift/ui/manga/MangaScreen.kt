@@ -118,14 +118,13 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
     var menu by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf<List<ChapterEntity>?>(null) }
     val mangaKey = "$source/$manga"
-    // This manga's own model when set: chapters are upscaled, and judged up to date, with it.
+    // This manga's own model when set: new chapters are upscaled with it.
     val mangaSettings = settings.forManga(mangaKey)
-    val hash = mangaSettings.configHash
     val excluded = settings.isExcluded(source, mangaKey)
     var editModel by remember { mutableStateOf(false) }
 
     val chapters = remember(chaptersRaw) { chaptersRaw.sortedWith { a, b -> ImageFiles.compareNatural(b.name, a.name) } }
-    val todo = chapters.filter { it.displayStatus(hash) in setOf(DisplayStatus.NEW, DisplayStatus.FAILED, DisplayStatus.OUTDATED, DisplayStatus.RESTORED) }
+    val todo = chapters.filter { it.displayStatus() in setOf(DisplayStatus.NEW, DisplayStatus.FAILED, DisplayStatus.RESTORED) }
     val selected = chapters.filter { it.relPath in selection }
     val selecting = selection.isNotEmpty()
     BackHandler(selecting) { selection = emptySet() }
@@ -165,7 +164,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                                 })
                                 DropdownMenuItem(text = { Text(stringResource(R.string.manga_restore_all)) }, onClick = {
                                     menu = false
-                                    confirmRestore = chapters.filter { it.hasBackup || it.displayStatus(hash) in setOf(DisplayStatus.DONE, DisplayStatus.OUTDATED) }
+                                    confirmRestore = chapters.filter { it.hasBackup || it.displayStatus() == DisplayStatus.DONE }
                                 })
                             }
                         }
@@ -230,7 +229,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                 )
             }
             items(chapters, key = { it.relPath }) { ch ->
-                val st = ch.displayStatus(hash)
+                val st = ch.displayStatus()
                 val runningProgress = if (progress.chapterPath == ch.relPath && progress.pageTotal > 0) {
                     progress.page.toFloat() / progress.pageTotal
                 } else {
@@ -370,7 +369,7 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
 private fun MangaHeader(container: AppContainer, source: String, manga: String, chapters: List<ChapterEntity>, settings: AppSettings, overridden: Boolean) {
     val cover = rememberCover(container, "$source/$manga", chapters)
     val cs = MaterialTheme.colorScheme
-    val done = chapters.count { it.displayStatus(settings.configHash) == DisplayStatus.DONE }
+    val done = chapters.count { it.displayStatus() == DisplayStatus.DONE }
     val before = chapters.sumOf { it.bytesBefore }
     val after = chapters.sumOf { it.bytesAfter }
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp)) {
@@ -477,16 +476,20 @@ private fun ChapterRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            if (chapter.bytesAfter > 0 && (status == DisplayStatus.DONE || status == DisplayStatus.OUTDATED)) {
+            if (chapter.bytesAfter > 0 && status == DisplayStatus.DONE) {
                 Text(
                     stringResource(R.string.chapter_pages_upscaled, chapter.pagesDone) +
                         (if (chapter.pagesSkipped > 0) ", " + stringResource(R.string.chapter_pages_skipped, chapter.pagesSkipped) else "") +
-                        " • ${formatBytes(chapter.bytesBefore)} → ${formatBytes(chapter.bytesAfter)}" + (chapter.configSummary?.let { " • $it" } ?: ""),
+                        " • ${formatBytes(chapter.bytesBefore)} → ${formatBytes(chapter.bytesAfter)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+            }
+            // The model this chapter was upscaled with (it keeps it when the manga's model changes).
+            if (status == DisplayStatus.DONE) chapter.configSummary?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = cs.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             chapter.lastError?.takeIf { status == DisplayStatus.FAILED || status == DisplayStatus.GONE || status == DisplayStatus.DONE }?.let {
                 Text(it, style = MaterialTheme.typography.bodySmall, color = if (status == DisplayStatus.FAILED) cs.error else cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -514,7 +517,7 @@ private fun ChapterRow(
                     menu = false
                     onCompare()
                 })
-                if (status != DisplayStatus.RUNNING && (chapter.hasBackup || status == DisplayStatus.DONE || status == DisplayStatus.OUTDATED)) {
+                if (status != DisplayStatus.RUNNING && (chapter.hasBackup || status == DisplayStatus.DONE)) {
                     DropdownMenuItem(text = { Text(stringResource(R.string.action_restore_originals)) }, leadingIcon = { Icon(Icons.Outlined.Restore, null) }, onClick = {
                         menu = false
                         onRestore()
