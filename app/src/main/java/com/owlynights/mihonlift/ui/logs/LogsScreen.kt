@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.logs
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -96,9 +98,10 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
             summary = AppLog.deviceSummary(
                 context,
                 listOf(
-                    "NPU" to UpscaleEngine.deviceNpu(context).label,
-                    "Processor setting" to s.backend.label,
-                    "Upscaling" to s.configSummary,
+                    // Labels stay English: this summary goes into bug reports.
+                    "NPU" to UpscaleEngine.deviceNpu(context).label(context),
+                    "Processor setting" to s.backend.id,
+                    "Upscaling" to s.configSummary(context),
                 ),
             )
             exits = AppLog.recentExits(context)
@@ -116,7 +119,7 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
                     context.contentResolver.openOutputStream(target, "wt")!!.bufferedWriter().use { it.write(AppLog.exportText(context, summary)) }
                 }.isSuccess
             }
-            snackbar.showSnackbar(if (ok) "Log saved" else "Could not save the log")
+            snackbar.showSnackbar(context.getString(if (ok) R.string.logs_saved else R.string.logs_save_failed))
         }
     }
 
@@ -129,7 +132,7 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
             putExtra(Intent.EXTRA_SUBJECT, "MihonLift log")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-        context.startActivity(Intent.createChooser(send, "Share log").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        context.startActivity(Intent.createChooser(send, context.getString(R.string.logs_share)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     fun copy() = scope.launch {
@@ -142,21 +145,21 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
             }
         }
         context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("MihonLift log", text))
-        snackbar.showSnackbar("Copied the last 500 lines")
+        snackbar.showSnackbar(context.getString(R.string.logs_copied))
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Logs") },
+                title = { Text(stringResource(R.string.logs_screen_title)) },
                 navigationIcon = { BackButton(onBack) },
                 actions = {
-                    IconButton(onClick = { share() }) { Icon(Icons.Outlined.Share, "Share log") }
-                    IconButton(onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, "Refresh") }
-                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+                    IconButton(onClick = { share() }) { Icon(Icons.Outlined.Share, stringResource(R.string.logs_share)) }
+                    IconButton(onClick = { reload++ }) { Icon(Icons.Outlined.Refresh, stringResource(R.string.action_refresh)) }
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.action_more)) }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(
-                            text = { Text("Save to file") },
+                            text = { Text(stringResource(R.string.logs_save_to_file)) },
                             leadingIcon = { Icon(Icons.Outlined.Save, null) },
                             onClick = {
                                 menu = false
@@ -164,7 +167,7 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Copy") },
+                            text = { Text(stringResource(R.string.action_copy)) },
                             leadingIcon = { Icon(Icons.Outlined.ContentCopy, null) },
                             onClick = {
                                 menu = false
@@ -172,7 +175,7 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
                             },
                         )
                         DropdownMenuItem(
-                            text = { Text("Clear log") },
+                            text = { Text(stringResource(R.string.logs_clear)) },
                             leadingIcon = { Icon(Icons.Outlined.Delete, null) },
                             onClick = {
                                 menu = false
@@ -186,7 +189,7 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
         floatingActionButton = {
             if (lines.isNotEmpty()) {
                 FloatingActionButton(onClick = { scope.launch { listState.animateScrollToItem(listState.layoutInfo.totalItemsCount - 1) } }) {
-                    Icon(Icons.Outlined.ArrowDownward, "Jump to the latest lines")
+                    Icon(Icons.Outlined.ArrowDownward, stringResource(R.string.logs_jump_latest))
                 }
             }
         },
@@ -201,18 +204,17 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.BugReport, null, tint = MaterialTheme.colorScheme.primary)
-                            Text("Report a problem", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
+                            Text(stringResource(R.string.logs_report_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 12.dp))
                         }
                         Text(
-                            "Opens a GitHub issue in your browser with your device details filled in. " +
-                                "Share or save the log first, then attach the file to the issue.",
+                            stringResource(R.string.logs_report_text),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(Icons.Outlined.Warning, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(18.dp))
                             Text(
-                                "Logs can include manga and chapter names. Check them before posting publicly.",
+                                stringResource(R.string.logs_privacy_warning),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.tertiary,
                                 modifier = Modifier.padding(start = 8.dp),
@@ -221,31 +223,31 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(onClick = { uri.openUri(issueUrl(summary)) }) {
                                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                                Text("Report on GitHub", Modifier.padding(start = 8.dp))
+                                Text(stringResource(R.string.logs_report_github), Modifier.padding(start = 8.dp))
                             }
                             FilledTonalButton(onClick = { share() }) {
                                 Icon(Icons.Outlined.Share, null, Modifier.size(18.dp))
-                                Text("Share log", Modifier.padding(start = 8.dp))
+                                Text(stringResource(R.string.logs_share), Modifier.padding(start = 8.dp))
                             }
                         }
                     }
                 }
             }
-            item { PreferenceHeader("Device") }
+            item { PreferenceHeader(stringResource(R.string.logs_device)) }
             items(summary) { (k, v) ->
                 Text("$k: $v", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
             }
             if (exits.isNotEmpty()) {
-                item { PreferenceHeader("Recent app exits") }
+                item { PreferenceHeader(stringResource(R.string.logs_recent_exits)) }
                 items(exits) {
                     Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp))
                 }
             }
             item {
-                PreferenceHeader(if (totalLines > lines.size) "Log (last ${lines.size} of $totalLines lines)" else "Log")
+                PreferenceHeader(if (totalLines > lines.size) stringResource(R.string.logs_header_partial, lines.size, totalLines) else stringResource(R.string.logs_header))
             }
             if (lines.isEmpty()) {
-                item { Text("Nothing recorded yet.", Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { Text(stringResource(R.string.logs_empty), Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant) }
             }
             items(lines) { line -> LogLine(line) }
         }
@@ -254,8 +256,8 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
     if (confirmClear) {
         AlertDialog(
             onDismissRequest = { confirmClear = false },
-            title = { Text("Clear the log?") },
-            text = { Text("The recorded log is deleted. Recording continues.") },
+            title = { Text(stringResource(R.string.logs_clear_title)) },
+            text = { Text(stringResource(R.string.logs_clear_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
@@ -263,9 +265,9 @@ fun LogsScreen(container: AppContainer, onBack: () -> Unit) {
                         withContext(Dispatchers.IO) { AppLog.clear(context) }
                         reload++
                     }
-                }) { Text("Clear") }
+                }) { Text(stringResource(R.string.action_clear)) }
             },
-            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmClear = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

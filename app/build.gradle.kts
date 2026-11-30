@@ -65,6 +65,21 @@ val signingProps = listOf(
     File(System.getProperty("user.home"), ".android/keystores/mihonlift-release.properties"),
 ).firstOrNull { it.isFile }?.let { f -> Properties().apply { f.inputStream().use { load(it) } } }
 
+// Languages the app is translated into: one res/values-xx/strings.xml per language (see
+// docs/TRANSLATING.md). Read here so the in-app language list needs no code change for a new one.
+val appLanguages: List<String> = file("src/main/res").listFiles().orEmpty()
+    .filter { it.isDirectory && it.name.startsWith("values-") && File(it, "strings.xml").isFile }
+    .mapNotNull { dir ->
+        val q = dir.name.removePrefix("values-")
+        when {
+            q.startsWith("b+") -> q.removePrefix("b+").replace('+', '-') // values-b+sr+Latn -> sr-Latn
+            Regex("[a-z]{2,3}").matches(q) -> q // values-de -> de
+            Regex("[a-z]{2,3}-r[A-Z]{2}").matches(q) -> q.replace("-r", "-") // values-pt-rBR -> pt-BR
+            else -> null // night, v31, ... are not languages
+        }
+    }
+    .sorted()
+
 android {
     namespace = "com.owlynights.mihonlift"
     compileSdk {
@@ -78,6 +93,8 @@ android {
         targetSdk = 37
         versionCode = releaseVersion?.let(::versionCodeOf) ?: 1
         versionName = releaseVersion ?: "0.1.0"
+        // "en" first: the language of res/values (res/resources.properties).
+        buildConfigField("String[]", "LANGUAGES", (listOf("en") + appLanguages).joinToString(",", "{", "}") { "\"$it\"" })
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -156,6 +173,9 @@ android {
     androidResources {
         // ncnn models are read by path after extraction; keep them uncompressed in the APK.
         noCompress += listOf("bin", "param", "dlc", "tflite")
+        // Lists the app's languages for Android 13+ (Settings › Apps › MihonLift › Language),
+        // from the values-xx folders. The default (values/) language is in res/resources.properties.
+        generateLocaleConfig = true
     }
 }
 
@@ -177,6 +197,8 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    // Per-app language on Android 10-12 (AppCompatDelegate.setApplicationLocales).
+    implementation(libs.androidx.appcompat)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

@@ -1,5 +1,8 @@
 package com.owlynights.mihonlift.ui.settings
 
+import androidx.compose.ui.res.pluralStringResource
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +51,9 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
     val chapters by container.db.chapters().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val s by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val snackbar = remember { SnackbarHostState() }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    // Strings read outside composition (callbacks, lambdas) come from here: follows the app language.
+    val res = androidx.compose.ui.platform.LocalResources.current
     var usage by remember { mutableStateOf<Long?>(null) }
     var where by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -59,7 +65,11 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
         usage = null
         withContext(Dispatchers.IO) {
             val b = container.backupStore()
-            where = b?.description ?: "Not accessible"
+            where = when (b) {
+                null -> res.getString(R.string.storage_not_accessible)
+                is com.owlynights.mihonlift.storage.SafBackupStore -> res.getString(R.string.storage_location_next_to_downloads, com.owlynights.mihonlift.storage.BackupStore.DIR_NAME)
+                else -> b.description
+            }
             usage = runCatching { b?.usage() ?: 0L }.getOrDefault(0L)
         }
     }
@@ -70,44 +80,44 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
     val withBackup = chapters.filter { it.hasBackup }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Storage & backups") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.storage_title)) }, navigationIcon = { BackButton(onBack) }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            PreferenceHeader("Library")
+            PreferenceHeader(stringResource(R.string.tab_library))
             TextPreference(
-                "Upscaled chapters",
-                "${done.size} of ${chapters.size} · ${done.sumOf { it.pagesDone }} pages · ${formatBytes(before)} → ${formatBytes(after)}",
+                stringResource(R.string.storage_upscaled_chapters),
+                stringResource(R.string.storage_upscaled_summary, done.size, chapters.size, pluralStringResource(R.plurals.page_count, done.sumOf { it.pagesDone }, done.sumOf { it.pagesDone }), formatBytes(before), formatBytes(after)),
                 Icons.Outlined.Storage,
             )
 
-            PreferenceHeader("Backups of originals")
-            TextPreference("Location", where, Icons.Outlined.Folder)
+            PreferenceHeader(stringResource(R.string.storage_backups_header))
+            TextPreference(stringResource(R.string.storage_location), where, Icons.Outlined.Folder)
             TextPreference(
-                "Space used",
-                usage?.let { "${formatBytes(it)} · ${withBackup.size} chapter(s) restorable" } ?: "Calculating…",
+                stringResource(R.string.storage_space_used),
+                usage?.let { formatBytes(it) + " · " + pluralStringResource(R.plurals.storage_restorable, withBackup.size, withBackup.size) } ?: stringResource(R.string.storage_calculating),
                 Icons.Outlined.Storage,
                 trailing = if (usage == null) ({ CircularProgressIndicator(Modifier.padding(4.dp)) }) else null,
             )
             TextPreference(
-                "Restore all originals",
-                "Copy every backed-up original back into Mihon's downloads",
+                stringResource(R.string.manga_restore_all),
+                stringResource(R.string.storage_restore_all_summary),
                 Icons.Outlined.Restore,
                 enabled = withBackup.isNotEmpty() && !busy,
                 onClick = { confirmRestoreAll = true },
             )
             TextPreference(
-                "Delete old backups",
-                if (s.backupRetentionDays > 0) "Delete backups older than ${s.backupRetentionDays} days now" else "Set a retention period in Settings › Backups first",
+                stringResource(R.string.storage_purge),
+                if (s.backupRetentionDays > 0) pluralStringResource(R.plurals.storage_purge_summary, s.backupRetentionDays, s.backupRetentionDays) else stringResource(R.string.storage_purge_unset),
                 Icons.Outlined.DeleteSweep,
                 enabled = s.backupRetentionDays > 0 && !busy,
                 onClick = { confirmPurge = true },
             )
-            PreferenceHeader("App")
-            TextPreference("Clear cache", "Covers and temporary files", Icons.Outlined.CleaningServices, onClick = {
+            PreferenceHeader(stringResource(R.string.storage_app_header))
+            TextPreference(stringResource(R.string.storage_clear_cache), stringResource(R.string.storage_clear_cache_summary), Icons.Outlined.CleaningServices, onClick = {
                 scope.launch(Dispatchers.IO) {
                     container.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }
-                    snackbar.showSnackbar("Cache cleared")
+                    snackbar.showSnackbar(res.getString(R.string.storage_cache_cleared))
                 }
             })
         }
@@ -116,8 +126,8 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
     if (confirmRestoreAll) {
         AlertDialog(
             onDismissRequest = { confirmRestoreAll = false },
-            title = { Text("Restore all originals?") },
-            text = { Text("${withBackup.size} chapter(s) get their original pages back, and their backups are removed.") },
+            title = { Text(stringResource(R.string.storage_restore_all_title)) },
+            text = { Text(pluralStringResource(R.plurals.storage_restore_all_text, withBackup.size, withBackup.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestoreAll = false
@@ -126,18 +136,18 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
                         val r = container.restore(withBackup)
                         busy = false
                         refreshKey++
-                        snackbar.showSnackbar(if (r.failed == 0) "${r.chapters} chapter(s) restored" else "${r.chapters} restored, ${r.failed} failed: ${r.firstError}")
+                        snackbar.showSnackbar(if (r.failed == 0) res.getQuantityString(R.plurals.chapters_restored, r.chapters, r.chapters) else res.getString(R.string.restore_partial, r.chapters, r.failed, r.firstError ?: ""))
                     }
-                }) { Text("Restore") }
+                }) { Text(stringResource(R.string.action_restore)) }
             },
-            dismissButton = { TextButton(onClick = { confirmRestoreAll = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmRestoreAll = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
     if (confirmPurge) {
         AlertDialog(
             onDismissRequest = { confirmPurge = false },
-            title = { Text("Delete old backups?") },
-            text = { Text("Originals backed up more than ${s.backupRetentionDays} days ago are deleted for good.") },
+            title = { Text(stringResource(R.string.storage_purge_title)) },
+            text = { Text(pluralStringResource(R.plurals.storage_purge_text, s.backupRetentionDays, s.backupRetentionDays)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmPurge = false
@@ -147,11 +157,11 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
                         val n = runCatching { container.backupStore()?.deleteOlderThan(cutoff) ?: 0 }.getOrDefault(0)
                         busy = false
                         refreshKey++
-                        snackbar.showSnackbar("$n chapter backup(s) deleted")
+                        snackbar.showSnackbar(res.getQuantityString(R.plurals.storage_backups_deleted, n, n))
                     }
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmPurge = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmPurge = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }

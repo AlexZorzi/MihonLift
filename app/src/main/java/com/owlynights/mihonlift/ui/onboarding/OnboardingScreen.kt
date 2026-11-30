@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.onboarding
 
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -96,7 +98,7 @@ import kotlinx.coroutines.withContext
 sealed interface FolderCheck {
     data object None : FolderCheck
     data class Ok(val uri: Uri, val rootName: String, val pickedStorageRoot: Boolean) : FolderCheck
-    data class Invalid(val message: String) : FolderCheck
+    data class Invalid(@androidx.annotation.StringRes val reason: Int) : FolderCheck
 }
 
 /** Persist the permission and check that the tree is (or contains) Mihon's "downloads" folder. */
@@ -105,10 +107,10 @@ suspend fun checkPickedFolder(container: AppContainer, uri: Uri): FolderCheck = 
     try {
         cr.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
     } catch (e: SecurityException) {
-        return@withContext FolderCheck.Invalid("Could not keep access to this folder.")
+        return@withContext FolderCheck.Invalid(R.string.folder_no_access)
     }
     val loc = MihonLocation.resolve(container.context, uri)
-        ?: return@withContext FolderCheck.Invalid("No \"downloads\" folder inside. Pick Mihon's storage folder (the one that contains downloads, local and autobackup).")
+        ?: return@withContext FolderCheck.Invalid(R.string.folder_no_downloads)
     FolderCheck.Ok(uri, loc.root.name, loc.pickedStorageRoot)
 }
 
@@ -146,13 +148,13 @@ fun OnboardingScreen(container: AppContainer, onFinished: () -> Unit = {}) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
-                if (pager.currentPage > 0) TextButton(onClick = { go(pager.currentPage - 1) }) { Text("Back") }
+                if (pager.currentPage > 0) TextButton(onClick = { go(pager.currentPage - 1) }) { Text(stringResource(R.string.action_back)) }
             }
             PageDots(count = PAGE_COUNT, current = pager.currentPage)
             Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 if (pager.currentPage < PAGE_COUNT - 1) {
                     Button(onClick = { go(pager.currentPage + 1) }) {
-                        Text(if (pager.currentPage == PAGE_COUNT - 2) "Continue" else "Next")
+                        Text(stringResource(if (pager.currentPage == PAGE_COUNT - 2) R.string.action_continue else R.string.action_next))
                     }
                 }
             }
@@ -171,9 +173,9 @@ private fun WelcomePage() {
             Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.matchParentSize())
         }
         Spacer(Modifier.height(20.dp))
-        Text("Welcome to MihonLift", style = MaterialTheme.typography.displaySmall)
+        Text(stringResource(R.string.welcome_title), style = MaterialTheme.typography.displaySmall)
         Text(
-            "Sharper pages for the manga you download in Mihon, made right on your phone.",
+            stringResource(R.string.welcome_subtitle),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(top = 8.dp),
@@ -181,16 +183,13 @@ private fun WelcomePage() {
         Spacer(Modifier.height(24.dp))
         StepCard(
             icon = Icons.Outlined.Info,
-            title = "Unofficial app",
-            body = "MihonLift is an independent project. It is not made by, affiliated with, or endorsed by " +
-                "Mihon or its developers. Please report MihonLift problems to MihonLift, not to the Mihon team.",
+            title = stringResource(R.string.welcome_unofficial_title),
+            body = stringResource(R.string.welcome_unofficial_text),
         ) {}
         StepCard(
             icon = Icons.Outlined.CloudOff,
-            title = "Works offline, no server",
-            body = "Every page is upscaled on your phone with built-in models. There is no MihonLift server or account, " +
-                "and your manga never leaves the device. The internet is only used for library covers, " +
-                "checking for app updates and, if you allow it, anonymous statistics.",
+            title = stringResource(R.string.welcome_offline_title),
+            body = stringResource(R.string.welcome_offline_text),
         ) {}
     }
 }
@@ -198,12 +197,12 @@ private fun WelcomePage() {
 @Composable
 private fun HowItWorksPage() {
     PageColumn {
-        PageHeader(Icons.Outlined.AutoAwesome, "How it works", "Mihon keeps working exactly as before. MihonLift only improves the downloaded pages.")
-        HowStep(1, Icons.Outlined.Folder, "You give MihonLift access to Mihon's storage folder.")
-        HowStep(2, Icons.Outlined.CollectionsBookmark, "It finds the chapters Mihon has downloaded.")
-        HowStep(3, Icons.Outlined.AutoAwesome, "An upscaling model sharpens every page on your phone's GPU or NPU. Nothing is uploaded.")
-        HowStep(4, Icons.Outlined.Restore, "Pages are written back in place, so Mihon simply shows the sharper version. Originals are kept, so you can undo it.")
-        HowStep(5, Icons.Outlined.BatteryChargingFull, "It runs in the background, by default only while charging.")
+        PageHeader(Icons.Outlined.AutoAwesome, stringResource(R.string.how_title), stringResource(R.string.how_subtitle))
+        HowStep(1, Icons.Outlined.Folder, stringResource(R.string.how_step_1))
+        HowStep(2, Icons.Outlined.CollectionsBookmark, stringResource(R.string.how_step_2))
+        HowStep(3, Icons.Outlined.AutoAwesome, stringResource(R.string.how_step_3))
+        HowStep(4, Icons.Outlined.Restore, stringResource(R.string.how_step_4))
+        HowStep(5, Icons.Outlined.BatteryChargingFull, stringResource(R.string.how_step_5))
     }
 }
 
@@ -211,18 +210,17 @@ private fun HowItWorksPage() {
 private fun OpenSourcePage() {
     val uri = LocalUriHandler.current
     PageColumn {
-        PageHeader(Icons.Outlined.Code, "Open source", "MihonLift is open source: anyone can read, check and improve its code.")
-        StepCard(icon = Icons.Outlined.Code, title = "Source code", body = Links.SOURCE_CODE.removePrefix("https://")) {
+        PageHeader(Icons.Outlined.Code, stringResource(R.string.oss_title), stringResource(R.string.oss_subtitle))
+        StepCard(icon = Icons.Outlined.Code, title = stringResource(R.string.about_source_code), body = Links.SOURCE_CODE.removePrefix("https://")) {
             OutlinedButton(onClick = { uri.openUri(Links.SOURCE_CODE) }, modifier = Modifier.padding(top = 4.dp)) {
                 Icon(Icons.AutoMirrored.Outlined.OpenInNew, null, Modifier.size(18.dp))
-                Text("View on GitHub", Modifier.padding(start = 8.dp))
+                Text(stringResource(R.string.oss_view_github), Modifier.padding(start = 8.dp))
             }
         }
         StepCard(
             icon = Icons.Outlined.Groups,
-            title = "Built on open source",
-            body = "Upscaling runs on ncnn, with the Real-CUGAN, Real-ESRGAN, waifu2x and SPAN models. " +
-                "Full credits and licenses are in More › About.",
+            title = stringResource(R.string.oss_built_on_title),
+            body = stringResource(R.string.oss_built_on_text),
         ) {}
     }
 }
@@ -235,20 +233,20 @@ private fun AnalyticsPage(container: AppContainer) {
     PageColumn {
         PageHeader(
             Icons.Outlined.Insights,
-            "Help improve MihonLift",
-            "Anonymous usage statistics and crash reports show which phones and settings work well, so problems get fixed faster.",
+            stringResource(R.string.analytics_title),
+            stringResource(R.string.analytics_text),
         )
-        StatusLine(Icons.Outlined.Lock, "Never sent: your manga, titles, file names or pages.", MaterialTheme.colorScheme.primary)
+        StatusLine(Icons.Outlined.Lock, stringResource(R.string.analytics_never_sent), MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp))
         ChoiceCard(
             selected = enabled,
-            title = "Share anonymous statistics",
-            body = "Recommended. You can change this any time in Settings › Privacy.",
+            title = stringResource(R.string.setting_analytics),
+            body = stringResource(R.string.analytics_share_text),
         ) { scope.launch { container.settings.setAnalyticsEnabled(true) } }
         ChoiceCard(
             selected = !enabled,
-            title = "Don't share",
-            body = "Nothing is collected.",
+            title = stringResource(R.string.analytics_dont_share),
+            body = stringResource(R.string.analytics_dont_share_text),
         ) { scope.launch { container.settings.setAnalyticsEnabled(false) } }
     }
 }
@@ -260,9 +258,9 @@ private fun SupportPage() {
         Spacer(Modifier.height(24.dp))
         Icon(Icons.Filled.Favorite, null, tint = HeartRed, modifier = Modifier.size(88.dp))
         Spacer(Modifier.height(16.dp))
-        Text("Support MihonLift", style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+        Text(stringResource(R.string.support_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
         Text(
-            "MihonLift is free and has no ads. If it makes your manga look better, a small donation helps keep it going. Thank you!",
+            stringResource(R.string.support_text),
             style = MaterialTheme.typography.bodyLarge,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -271,7 +269,7 @@ private fun SupportPage() {
         Spacer(Modifier.height(28.dp))
         DonationButtons(onOpen = { uri.openUri(it) })
         Text(
-            "Completely optional. The links are also in More › About.",
+            stringResource(R.string.support_optional),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -286,11 +284,11 @@ fun DonationButtons(onOpen: (String) -> Unit, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Button(onClick = { onOpen(Links.KOFI) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Icon(Icons.Outlined.LocalCafe, null, Modifier.size(20.dp))
-            Text("Buy me a coffee on Ko-fi", Modifier.padding(start = 8.dp))
+            Text(stringResource(R.string.support_kofi), Modifier.padding(start = 8.dp))
         }
         FilledTonalButton(onClick = { onOpen(Links.PAYPAL) }, modifier = Modifier.fillMaxWidth().height(48.dp)) {
             Icon(Icons.Filled.Favorite, null, Modifier.size(20.dp), tint = HeartRed)
-            Text("Donate with PayPal", Modifier.padding(start = 8.dp))
+            Text(stringResource(R.string.support_paypal), Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -329,7 +327,7 @@ private fun HowStep(number: Int, icon: ImageVector, text: String) {
             Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, contentDescription = "Step $number", tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+            Icon(icon, contentDescription = stringResource(R.string.how_step_number, number), tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
         }
         Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 16.dp))
     }
@@ -389,43 +387,42 @@ private fun SetupPage(container: AppContainer, onFinished: () -> Unit) {
     }
 
     PageColumn {
-        PageHeader(Icons.Outlined.Tune, "Set up", "A few quick things and you're ready.")
+        PageHeader(Icons.Outlined.Tune, stringResource(R.string.setup_title), stringResource(R.string.setup_subtitle))
 
         StepCard(
             icon = Icons.Outlined.Folder,
-            title = "Mihon storage folder",
-            body = "In Mihon: More › Settings › Data and storage › Storage location. Pick that same folder here " +
-                "(it contains downloads, local and autobackup).",
+            title = stringResource(R.string.setting_folder),
+            body = stringResource(R.string.setup_folder_text),
         ) {
             when (val c = check) {
-                is FolderCheck.Ok -> StatusLine(Icons.Filled.CheckCircle, "\"${c.rootName}\" — downloads found", MaterialTheme.colorScheme.tertiary)
-                is FolderCheck.Invalid -> StatusLine(Icons.Outlined.Warning, c.message, MaterialTheme.colorScheme.error)
+                is FolderCheck.Ok -> StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.setup_folder_ok, c.rootName), MaterialTheme.colorScheme.tertiary)
+                is FolderCheck.Invalid -> StatusLine(Icons.Outlined.Warning, stringResource(c.reason), MaterialTheme.colorScheme.error)
                 FolderCheck.None -> Unit
             }
             Button(onClick = { picker.launch(null) }, modifier = Modifier.padding(top = 8.dp)) {
-                Text(if (check is FolderCheck.Ok) "Pick another folder" else "Select a folder")
+                Text(stringResource(if (check is FolderCheck.Ok) R.string.setup_pick_another else R.string.setup_select_folder))
             }
         }
 
         previous?.let { prev ->
-            val found = buildList {
-                if (prev.backedUpChapters > 0) add("${prev.backedUpChapters} chapters with saved originals")
+            val parts = buildList {
+                if (prev.backedUpChapters > 0) add(pluralStringResource(R.plurals.welcome_back_chapters, prev.backedUpChapters, prev.backedUpChapters))
                 if (prev.settingsCopy != null) {
-                    add("settings from " + java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(prev.savedAt)))
+                    add(stringResource(R.string.welcome_back_settings, java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM).format(java.util.Date(prev.savedAt))))
                 }
-            }.joinToString(" and ")
+            }
+            val found = if (parts.size == 2) stringResource(R.string.list_two, parts[0], parts[1]) else parts.joinToString()
             StepCard(
                 icon = Icons.Outlined.History,
-                title = "Welcome back",
-                body = "This folder was used by MihonLift before: $found. Chapters it already upscaled are " +
-                    "recognized, and their originals can still be restored.",
+                title = stringResource(R.string.welcome_back_title),
+                body = stringResource(R.string.welcome_back_text, found),
             ) {
                 if (prev.settingsCopy != null) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("Restore my settings", style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.welcome_back_restore), style = MaterialTheme.typography.bodyLarge)
                             Text(
-                                "Model, output, backups and background settings. Replaces the backup choice below.",
+                                stringResource(R.string.welcome_back_restore_text),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -438,30 +435,30 @@ private fun SetupPage(container: AppContainer, onFinished: () -> Unit) {
 
         StepCard(
             icon = Icons.Outlined.Restore,
-            title = "Keep the originals",
+            title = stringResource(R.string.setup_backups_title),
             body = (check as? FolderCheck.Ok)?.let {
                 if (it.pickedStorageRoot) {
-                    "Before a page is overwritten, the original is copied to \"${BackupStore.DIR_NAME}\" next to downloads. Mihon never looks there. You can restore them any time."
+                    stringResource(R.string.setup_backups_text_root, BackupStore.DIR_NAME)
                 } else {
-                    "You picked the downloads folder itself, so originals are kept in MihonLift's own storage (lost if the app is uninstalled)."
+                    stringResource(R.string.setup_backups_text_downloads)
                 }
-            } ?: "Before a page is overwritten, the original is copied to \"${BackupStore.DIR_NAME}\" next to downloads. You can restore them any time.",
+            } ?: stringResource(R.string.setup_backups_text, BackupStore.DIR_NAME),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Back up originals", style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.setting_backups), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
                 Switch(checked = settings?.backups ?: true, onCheckedChange = { v -> scope.launch { container.settings.setBackups(v) } })
             }
             if (settings?.backups == false) {
-                StatusLine(Icons.Outlined.Warning, "Without backups the original pages are lost for good.", MaterialTheme.colorScheme.error)
+                StatusLine(Icons.Outlined.Warning, stringResource(R.string.setup_backups_off_warning), MaterialTheme.colorScheme.error)
             }
         }
 
         if (Build.VERSION.SDK_INT >= 33) {
-            StepCard(icon = Icons.Outlined.Notifications, title = "Notifications", body = "Shows progress while chapters are upscaled in the background.") {
+            StepCard(icon = Icons.Outlined.Notifications, title = stringResource(R.string.setup_notifications_title), body = stringResource(R.string.setup_notifications_text)) {
                 if (notificationsGranted) {
-                    StatusLine(Icons.Filled.CheckCircle, "Allowed", MaterialTheme.colorScheme.tertiary)
+                    StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.setup_allowed), MaterialTheme.colorScheme.tertiary)
                 } else {
-                    OutlinedButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text("Allow notifications") }
+                    OutlinedButton(onClick = { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) }) { Text(stringResource(R.string.setup_allow_notifications)) }
                 }
             }
         }
@@ -469,14 +466,13 @@ private fun SetupPage(container: AppContainer, onFinished: () -> Unit) {
         val batteryExempt = rememberBatteryExempt()
         StepCard(
             icon = Icons.Outlined.BatterySaver,
-            title = "Background upscaling",
-            body = "Lets upscaling run in the background without Android pausing it every ~10 minutes. " +
-                "Recommended. You can change it later in Settings › Background.",
+            title = stringResource(R.string.setup_background_title),
+            body = stringResource(R.string.setup_background_text),
         ) {
             if (batteryExempt) {
-                StatusLine(Icons.Filled.CheckCircle, "Unrestricted", MaterialTheme.colorScheme.tertiary)
+                StatusLine(Icons.Filled.CheckCircle, stringResource(R.string.setup_unrestricted), MaterialTheme.colorScheme.tertiary)
             } else {
-                OutlinedButton(onClick = { openBatteryExemption(context, false) }) { Text("Allow unrestricted background") }
+                OutlinedButton(onClick = { openBatteryExemption(context, false) }) { Text(stringResource(R.string.setup_allow_unrestricted)) }
             }
         }
 
@@ -498,7 +494,7 @@ private fun SetupPage(container: AppContainer, onFinished: () -> Unit) {
             },
             enabled = check is FolderCheck.Ok && !starting,
             modifier = Modifier.fillMaxWidth().height(48.dp),
-        ) { Text(if (starting) "Starting…" else "Get started") }
+        ) { Text(stringResource(if (starting) R.string.notif_starting else R.string.setup_get_started)) }
     }
 }
 

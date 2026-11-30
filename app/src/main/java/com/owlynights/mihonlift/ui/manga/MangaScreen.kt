@@ -1,5 +1,9 @@
 package com.owlynights.mihonlift.ui.manga
 
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -109,6 +113,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val progress by container.progress.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val res = androidx.compose.ui.platform.LocalContext.current.resources
     var selection by remember { mutableStateOf(setOf<String>()) }
     var menu by remember { mutableStateOf(false) }
     var confirmRestore by remember { mutableStateOf<List<ChapterEntity>?>(null) }
@@ -127,7 +132,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
 
     fun enqueue(list: List<ChapterEntity>, force: Boolean = false) = scope.launch {
         val n = container.enqueue(list, force)
-        snackbar.showSnackbar(if (n > 0) "$n chapter(s) added to the queue" else "Already up to date")
+        snackbar.showSnackbar(if (n > 0) res.getQuantityString(R.plurals.chapters_queued, n, n) else res.getString(R.string.manga_up_to_date))
     }
 
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
@@ -138,10 +143,10 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
             if (selecting) {
                 TopAppBar(
                     title = { Text("${selection.size}") },
-                    navigationIcon = { IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Outlined.Close, "Cancel") } },
+                    navigationIcon = { IconButton(onClick = { selection = emptySet() }) { Icon(Icons.Outlined.Close, stringResource(R.string.action_cancel)) } },
                     actions = {
-                        IconButton(onClick = { selection = chapters.map { it.relPath }.toSet() }) { Icon(Icons.Outlined.SelectAll, "Select all") }
-                        IconButton(onClick = { selection = chapters.map { it.relPath }.toSet() - selection }) { Icon(Icons.Outlined.FlipToBack, "Invert selection") }
+                        IconButton(onClick = { selection = chapters.map { it.relPath }.toSet() }) { Icon(Icons.Outlined.SelectAll, stringResource(R.string.action_select_all)) }
+                        IconButton(onClick = { selection = chapters.map { it.relPath }.toSet() - selection }) { Icon(Icons.Outlined.FlipToBack, stringResource(R.string.action_invert_selection)) }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
                 )
@@ -152,13 +157,13 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                     scrollBehavior = scrollBehavior,
                     actions = {
                         Box {
-                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, "More") }
+                            IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, stringResource(R.string.action_more)) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Upscale all chapters again") }, onClick = {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.manga_upscale_all_again)) }, onClick = {
                                     menu = false
                                     enqueue(chapters, force = true)
                                 })
-                                DropdownMenuItem(text = { Text("Restore all originals") }, onClick = {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.manga_restore_all)) }, onClick = {
                                     menu = false
                                     confirmRestore = chapters.filter { it.hasBackup || it.displayStatus(hash) in setOf(DisplayStatus.DONE, DisplayStatus.OUTDATED) }
                                 })
@@ -172,15 +177,15 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
             if (selecting) {
                 BottomAppBar {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        SelectionAction(Icons.Outlined.AutoAwesome, "Upscale") {
+                        SelectionAction(Icons.Outlined.AutoAwesome, stringResource(R.string.action_upscale)) {
                             enqueue(selected, force = true)
                             selection = emptySet()
                         }
-                        SelectionAction(Icons.Outlined.PlaylistRemove, "Dequeue") {
+                        SelectionAction(Icons.Outlined.PlaylistRemove, stringResource(R.string.action_dequeue)) {
                             scope.launch { container.dequeue(selected) }
                             selection = emptySet()
                         }
-                        SelectionAction(Icons.Outlined.Restore, "Restore") {
+                        SelectionAction(Icons.Outlined.Restore, stringResource(R.string.action_restore)) {
                             confirmRestore = selected
                             selection = emptySet()
                         }
@@ -191,7 +196,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
         floatingActionButton = {
             if (!selecting && todo.isNotEmpty()) {
                 ExtendedFloatingActionButton(
-                    text = { Text("Upscale") },
+                    text = { Text(stringResource(R.string.action_upscale)) },
                     icon = { Icon(Icons.Outlined.AutoAwesome, null) },
                     onClick = { enqueue(todo) },
                 )
@@ -206,19 +211,19 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                 Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                     HeaderAction(
                         icon = if (excluded) Icons.Outlined.SyncDisabled else Icons.Outlined.Sync,
-                        label = if (excluded) "Auto off" else "Auto on",
+                        label = stringResource(if (excluded) R.string.manga_auto_off else R.string.manga_auto_on),
                         active = !excluded,
                     ) { scope.launch { container.settings.setMangaExcluded(mangaKey, !excluded) } }
-                    HeaderAction(Icons.Outlined.AutoAwesome, "Upscale", active = todo.isNotEmpty()) { enqueue(todo) }
-                    HeaderAction(Icons.Outlined.Tune, "Model", active = settings.hasOverride(mangaKey)) { editModel = true }
-                    HeaderAction(Icons.Outlined.Restore, "Restore", active = chapters.any { it.hasBackup }) {
+                    HeaderAction(Icons.Outlined.AutoAwesome, stringResource(R.string.action_upscale), active = todo.isNotEmpty()) { enqueue(todo) }
+                    HeaderAction(Icons.Outlined.Tune, stringResource(R.string.manga_model), active = settings.hasOverride(mangaKey)) { editModel = true }
+                    HeaderAction(Icons.Outlined.Restore, stringResource(R.string.action_restore), active = chapters.any { it.hasBackup }) {
                         confirmRestore = chapters.filter { it.hasBackup }
                     }
                 }
             }
             item(key = "count") {
                 Text(
-                    "${chapters.size} chapters",
+                    pluralStringResource(R.plurals.chapter_count, chapters.size, chapters.size),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -235,7 +240,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                     chapter = ch,
                     status = st,
                     progress = runningProgress,
-                    progressText = if (runningProgress != null) "Page ${progress.page + 1}/${progress.pageTotal}" else null,
+                    progressText = if (runningProgress != null) stringResource(R.string.manga_page_progress, progress.page + 1, progress.pageTotal) else null,
                     selected = ch.relPath in selection,
                     onClick = {
                         if (selecting) selection = selection.toggle(ch.relPath) else onCompare(ch.relPath)
@@ -259,7 +264,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
                 editModel = false
                 scope.launch {
                     container.settings.setMangaOverride(mangaKey, o)
-                    snackbar.showSnackbar(if (o == null) "Back to the default model" else "${o.model.label} for this manga")
+                    snackbar.showSnackbar(if (o == null) res.getString(R.string.manga_model_default_set) else res.getString(R.string.manga_model_set, o.model.label))
                 }
             },
         )
@@ -268,20 +273,20 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
     confirmRestore?.let { list ->
         AlertDialog(
             onDismissRequest = { confirmRestore = null },
-            title = { Text("Restore originals?") },
-            text = { Text("The original pages of ${list.size} chapter(s) are copied back and their backups removed. Mihon will show the originals again.") },
+            title = { Text(stringResource(R.string.restore_confirm_title)) },
+            text = { Text(pluralStringResource(R.plurals.restore_confirm_text, list.size, list.size)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmRestore = null
                     scope.launch {
                         val r = container.restore(list)
                         snackbar.showSnackbar(
-                            if (r.failed == 0) "${r.chapters} chapter(s) restored" else "${r.chapters} restored, ${r.failed} failed: ${r.firstError}",
+                            if (r.failed == 0) res.getQuantityString(R.plurals.chapters_restored, r.chapters, r.chapters) else res.getString(R.string.restore_partial, r.chapters, r.failed, r.firstError ?: ""),
                         )
                     }
-                }) { Text("Restore") }
+                }) { Text(stringResource(R.string.action_restore)) }
             },
-            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmRestore = null }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -301,7 +306,7 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
     val cs = MaterialTheme.colorScheme
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Model for this manga") },
+        title = { Text(stringResource(R.string.manga_model_title)) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Row(
@@ -310,8 +315,8 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
                 ) {
                     RadioButton(selected = useDefault, onClick = { useDefault = true })
                     Column {
-                        Text("Default")
-                        Text(defaults.configSummary, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                        Text(stringResource(R.string.manga_model_default))
+                        Text(defaults.configSummary(LocalContext.current), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                 }
                 UpscaleModel.entries.forEach { m ->
@@ -329,23 +334,23 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
                         RadioButton(selected = !useDefault && model == m, onClick = null)
                         Column {
                             Text(m.label)
-                            Text(m.description, style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                            Text(stringResource(m.descriptionRes), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     }
                 }
                 if (!useDefault) {
-                    Text("Scale", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                    Text(stringResource(R.string.setting_scale), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         model.scales.forEach { sc ->
                             FilterChip(selected = model.effectiveScale(scale) == sc, onClick = { scale = sc }, label = { Text("${sc}x") })
                         }
                     }
                     if (model.noiseLevels.isNotEmpty()) {
-                        Text("Denoise", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
+                        Text(stringResource(R.string.setting_denoise), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                         val effective = model.effectiveNoise(model.effectiveScale(scale), noise)
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             model.noiseLevels.forEach { (v, label) ->
-                                FilterChip(selected = effective == v, onClick = { noise = v }, label = { Text(label) })
+                                FilterChip(selected = effective == v, onClick = { noise = v }, label = { Text(stringResource(label)) })
                             }
                         }
                     }
@@ -355,9 +360,9 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
         confirmButton = {
             TextButton(onClick = {
                 onSave(if (useDefault) null else MangaOverride(model, model.effectiveScale(scale), model.effectiveNoise(model.effectiveScale(scale), noise)))
-            }) { Text("Save") }
+            }) { Text(stringResource(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
     )
 }
 
@@ -387,12 +392,12 @@ private fun MangaHeader(container: AppContainer, source: String, manga: String, 
             Spacer(Modifier.height(4.dp))
             Text(source, style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             Spacer(Modifier.height(4.dp))
-            Text("$done of ${chapters.size} upscaled", style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
+            Text(stringResource(R.string.manga_upscaled_count, done, chapters.size), style = MaterialTheme.typography.bodyMedium, color = cs.onSurfaceVariant)
             if (after > 0) {
                 Text("${formatBytes(before)} → ${formatBytes(after)}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
             }
             Text(
-                settings.configSummary + if (overridden) " (this manga)" else "",
+                settings.configSummary(LocalContext.current) + if (overridden) " " + stringResource(R.string.manga_override_suffix) else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.primary,
                 modifier = Modifier.padding(top = 4.dp),
@@ -460,8 +465,8 @@ private fun ChapterRow(
             val parts = buildList {
                 add(progressText ?: status.label())
                 val pages = if (chapter.pageCount > 0) chapter.pageCount else chapter.pagesDone + chapter.pagesSkipped
-                if (pages > 0) add("$pages pages")
-                add(if (chapter.type == ChapterType.CBZ) "CBZ" else "Folder")
+                if (pages > 0) add(pluralStringResource(R.plurals.page_count, pages, pages))
+                add(if (chapter.type == ChapterType.CBZ) "CBZ" else stringResource(R.string.chapter_type_folder))
                 scanlator?.let { add(it) }
             }
             Text(
@@ -474,7 +479,8 @@ private fun ChapterRow(
             )
             if (chapter.bytesAfter > 0 && (status == DisplayStatus.DONE || status == DisplayStatus.OUTDATED)) {
                 Text(
-                    "${chapter.pagesDone} upscaled" + (if (chapter.pagesSkipped > 0) ", ${chapter.pagesSkipped} skipped" else "") +
+                    stringResource(R.string.chapter_pages_upscaled, chapter.pagesDone) +
+                        (if (chapter.pagesSkipped > 0) ", " + stringResource(R.string.chapter_pages_skipped, chapter.pagesSkipped) else "") +
                         " • ${formatBytes(chapter.bytesBefore)} → ${formatBytes(chapter.bytesAfter)}" + (chapter.configSummary?.let { " • $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
@@ -490,13 +496,13 @@ private fun ChapterRow(
             IconButton(onClick = { menu = true }) { ChapterStatusIcon(status, progress) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 when (status) {
-                    DisplayStatus.QUEUED -> DropdownMenuItem(text = { Text("Remove from queue") }, leadingIcon = { Icon(Icons.Outlined.PlaylistRemove, null) }, onClick = {
+                    DisplayStatus.QUEUED -> DropdownMenuItem(text = { Text(stringResource(R.string.action_remove_from_queue)) }, leadingIcon = { Icon(Icons.Outlined.PlaylistRemove, null) }, onClick = {
                         menu = false
                         onDequeue()
                     })
                     DisplayStatus.RUNNING, DisplayStatus.GONE -> Unit
                     else -> DropdownMenuItem(
-                        text = { Text(if (status == DisplayStatus.DONE || status == DisplayStatus.SKIPPED) "Upscale again" else "Upscale") },
+                        text = { Text(stringResource(if (status == DisplayStatus.DONE || status == DisplayStatus.SKIPPED) R.string.action_upscale_again else R.string.action_upscale)) },
                         leadingIcon = { Icon(Icons.Outlined.AutoAwesome, null) },
                         onClick = {
                             menu = false
@@ -504,12 +510,12 @@ private fun ChapterRow(
                         },
                     )
                 }
-                DropdownMenuItem(text = { Text("Compare pages") }, leadingIcon = { Icon(Icons.Outlined.Compare, null) }, onClick = {
+                DropdownMenuItem(text = { Text(stringResource(R.string.action_compare)) }, leadingIcon = { Icon(Icons.Outlined.Compare, null) }, onClick = {
                     menu = false
                     onCompare()
                 })
                 if (status != DisplayStatus.RUNNING && (chapter.hasBackup || status == DisplayStatus.DONE || status == DisplayStatus.OUTDATED)) {
-                    DropdownMenuItem(text = { Text("Restore originals") }, leadingIcon = { Icon(Icons.Outlined.Restore, null) }, onClick = {
+                    DropdownMenuItem(text = { Text(stringResource(R.string.action_restore_originals)) }, leadingIcon = { Icon(Icons.Outlined.Restore, null) }, onClick = {
                         menu = false
                         onRestore()
                     })

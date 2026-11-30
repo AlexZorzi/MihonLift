@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.engine
 
+import com.owlynights.mihonlift.R
+import androidx.annotation.StringRes
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Log
@@ -12,43 +14,44 @@ import kotlinx.coroutines.flow.asStateFlow
 /** Models bundled with the app. [id] is persisted in settings, never reorder. */
 enum class UpscaleModel(
     val id: String,
+    /** Model name; a proper noun, not translated. */
     val label: String,
-    val description: String,
+    @StringRes val descriptionRes: Int,
     val scales: List<Int>,
-    /** Noise levels as (value, label). */
-    val noiseLevels: List<Pair<Int, String>>,
+    /** Noise levels as (value, label string resource). */
+    val noiseLevels: List<Pair<Int, Int>>,
     val defaultNoise: Int,
 ) {
     REAL_CUGAN_SE(
         id = "realcugan_se",
         label = "Real-CUGAN SE",
-        description = "Best for manga and line art (MIT)",
+        descriptionRes = R.string.model_desc_realcugan_se,
         scales = listOf(2, 3, 4),
         noiseLevels = listOf(
-            0 to "No denoise",
-            1 to "Denoise 1x",
-            2 to "Denoise 2x",
-            3 to "Denoise 3x",
-            4 to "Conservative",
+            0 to R.string.noise_none,
+            1 to R.string.noise_1x,
+            2 to R.string.noise_2x,
+            3 to R.string.noise_3x,
+            4 to R.string.noise_conservative,
         ),
         defaultNoise = 4,
     ),
     REAL_CUGAN_PRO(
         id = "realcugan_pro",
         label = "Real-CUGAN Pro",
-        description = "Newer Real-CUGAN: cleaner lines, less ringing (MIT)",
+        descriptionRes = R.string.model_desc_realcugan_pro,
         scales = listOf(2, 3),
         noiseLevels = listOf(
-            0 to "No denoise",
-            3 to "Denoise 3x",
-            4 to "Conservative",
+            0 to R.string.noise_none,
+            3 to R.string.noise_3x,
+            4 to R.string.noise_conservative,
         ),
         defaultNoise = 4,
     ),
     SPAN_NOMOSUNI(
         id = "span_nomosuni",
         label = "SPAN NomosUni",
-        description = "Very fast, removes JPEG artifacts; trained on photos (CC BY 4.0)",
+        descriptionRes = R.string.model_desc_span,
         scales = listOf(2),
         noiseLevels = emptyList(),
         defaultNoise = 0,
@@ -56,7 +59,7 @@ enum class UpscaleModel(
     REAL_ESRGAN_ANIME(
         id = "realesrgan_animevideov3",
         label = "Real-ESRGAN animevideov3",
-        description = "Fast, sharp, anime style (BSD-3)",
+        descriptionRes = R.string.model_desc_realesrgan,
         scales = listOf(2, 3, 4),
         noiseLevels = emptyList(),
         defaultNoise = 0,
@@ -64,14 +67,14 @@ enum class UpscaleModel(
     WAIFU2X(
         id = "waifu2x_cunet",
         label = "waifu2x CUnet",
-        description = "Classic, soft output (MIT)",
+        descriptionRes = R.string.model_desc_waifu2x,
         scales = listOf(2),
         noiseLevels = listOf(
-            -1 to "No denoise",
-            0 to "Denoise 0",
-            1 to "Denoise 1",
-            2 to "Denoise 2",
-            3 to "Denoise 3",
+            -1 to R.string.noise_none,
+            0 to R.string.noise_level_0,
+            1 to R.string.noise_level_1,
+            2 to R.string.noise_level_2,
+            3 to R.string.noise_level_3,
         ),
         defaultNoise = 1,
     ),
@@ -87,6 +90,9 @@ enum class UpscaleModel(
     }
 
     fun effectiveScale(scale: Int): Int = if (scale in scales) scale else scales.first()
+
+    /** Label resource of a noise level of this model, or null if it has none. */
+    @StringRes fun noiseLabelRes(noise: Int): Int? = noiseLevels.firstOrNull { it.first == noise }?.second
 
     companion object {
         fun fromId(id: String?): UpscaleModel = entries.firstOrNull { it.id == id } ?: REAL_CUGAN_SE
@@ -108,17 +114,19 @@ data class EngineConfig(
 }
 
 /** [id] is persisted in settings. */
-enum class ProcessingBackend(val id: String, val label: String) {
-    AUTO("auto", "Automatic"),
-    VULKAN("vulkan", "GPU (Vulkan)"),
-    QUALCOMM("qualcomm", "Qualcomm NPU"),
-    MEDIATEK("mediatek", "MediaTek NPU"),
-    GOOGLE_TENSOR("google_tensor", "Google Tensor NPU"),
-    EXYNOS("exynos", "Exynos NPU"),
+enum class ProcessingBackend(val id: String, @StringRes val labelRes: Int) {
+    AUTO("auto", R.string.processor_auto),
+    VULKAN("vulkan", R.string.processor_gpu),
+    QUALCOMM("qualcomm", R.string.processor_qualcomm),
+    MEDIATEK("mediatek", R.string.processor_mediatek),
+    GOOGLE_TENSOR("google_tensor", R.string.processor_tensor),
+    EXYNOS("exynos", R.string.processor_exynos),
 
     /** ncnn without Vulkan. Much slower and hotter than the GPU; for devices without a working GPU. */
-    CPU("cpu", "CPU (ncnn)"),
+    CPU("cpu", R.string.processor_cpu),
     ;
+
+    fun label(context: Context): String = context.getString(labelRes)
 
     /** A specific NPU (not AUTO, which may also pick one). */
     val isNpu: Boolean get() = this == QUALCOMM || this == MEDIATEK || this == GOOGLE_TENSOR || this == EXYNOS
@@ -130,39 +138,74 @@ enum class ProcessingBackend(val id: String, val label: String) {
 
 /** NPU found on this device (independent of the selected model). */
 sealed interface DeviceNpu {
-    val label: String
+    /** Product name (not translated), or null for [None]. */
+    val name: String?
+
+    fun label(context: Context): String = name ?: context.getString(R.string.npu_none)
 
     data class Qualcomm(val architecture: Int) : DeviceNpu {
-        override val label get() = "Qualcomm NPU (Hexagon v$architecture)"
+        override val name get() = "Qualcomm NPU (Hexagon v$architecture)"
     }
 
     data object MediaTek : DeviceNpu {
-        override val label get() = "MediaTek NPU"
+        override val name get() = "MediaTek NPU"
     }
 
     /** Tensor G3 and newer (Pixel 8+). */
     data object GoogleTensor : DeviceNpu {
-        override val label get() = "Google Tensor NPU"
+        override val name get() = "Google Tensor NPU"
     }
 
     /** Exynos 2500 / 2600, in builds made with the Samsung SDK. */
     data object Exynos : DeviceNpu {
-        override val label get() = "Exynos NPU"
+        override val name get() = "Exynos NPU"
     }
 
     data object None : DeviceNpu {
-        override val label get() = "None"
+        override val name: String? get() = null
     }
 }
 
 /** What the engine is running on right now; shown in the queue. */
 data class EngineStatus(
-    val backendLabel: String = ProcessingBackend.VULKAN.label,
+    /** Product name of the NPU in use, or null when running on the GPU / CPU. */
+    val npuName: String? = null,
+    val cpu: Boolean = false,
     /** Compiling an NPU model for this device (first use only). */
     val preparingNpu: Boolean = false,
     /** Why the NPU isn't used, when one was wanted. */
-    val npuNote: String? = null,
-)
+    val note: NpuNote? = null,
+) {
+    fun backendLabel(context: Context): String =
+        npuName ?: context.getString(if (cpu) R.string.processor_cpu else R.string.processor_gpu)
+
+    fun noteText(context: Context): String? = note?.text(context)
+}
+
+/** Why an NPU that was asked for isn't used (shown next to the processor). */
+sealed interface NpuNote {
+    fun text(context: Context): String
+
+    data class NotOnDevice(val backend: ProcessingBackend) : NpuNote {
+        override fun text(context: Context) = context.getString(R.string.npu_note_not_on_device, backend.label(context))
+    }
+
+    data class NoNpuModel(val model: UpscaleModel, val scale: Int) : NpuNote {
+        override fun text(context: Context) = context.getString(R.string.npu_note_no_model, model.label, scale)
+    }
+
+    data object FailedEarlier : NpuNote {
+        override fun text(context: Context) = context.getString(R.string.npu_note_failed_earlier)
+    }
+
+    data object CouldNotStart : NpuNote {
+        override fun text(context: Context) = context.getString(R.string.npu_note_could_not_start)
+    }
+
+    data object FailedOnPage : NpuNote {
+        override fun text(context: Context) = context.getString(R.string.npu_note_failed_on_page)
+    }
+}
 
 /** The NPU models bundled in assets/qnn-models + assets/litert-models (FP16, fixed 256px tiles). */
 object NpuModels {
@@ -192,8 +235,8 @@ object NpuModels {
         else -> if (config.effectiveScale == 3) 14 else 18
     }
 
-    const val SUPPORTED_DESCRIPTION =
-        "NPU runs Real-CUGAN SE 2x, Real-CUGAN Pro 2x/3x, SPAN 2x and Real-ESRGAN 2x; other models and scales use the GPU"
+    /** Which models / scales have an NPU version. */
+    @StringRes val SUPPORTED_DESCRIPTION: Int = R.string.npu_supported_models
 }
 
 /**
@@ -313,31 +356,30 @@ object UpscaleEngine {
         if (retryNpu) npuFailures -= failureKey
         val note = when {
             !wanted -> null
-            nativeBackend == null -> "No ${config.backend.label} on this device"
-            modelName == null -> "${config.model.label} ${config.effectiveScale}x has no NPU model"
-            failureKey in npuFailures -> "NPU failed earlier; using the GPU until the app restarts"
+            nativeBackend == null -> NpuNote.NotOnDevice(config.backend)
+            modelName == null -> NpuNote.NoNpuModel(config.model, config.effectiveScale)
+            failureKey in npuFailures -> NpuNote.FailedEarlier
             else -> null
         }
         if (nativeBackend != null && modelName != null && failureKey !in npuFailures) {
-            mutableStatus.value = EngineStatus(backendLabel = npu.label, preparingNpu = true)
+            mutableStatus.value = EngineStatus(npuName = npu.name, preparingNpu = true)
             if (Waifu2x.activateNpu(context, nativeBackend, modelName, NpuModels.padding(config), retryFailed = retryNpu)) {
                 activeNpu = failureKey
-                mutableStatus.value = EngineStatus(backendLabel = npu.label)
+                mutableStatus.value = EngineStatus(npuName = npu.name)
                 return
             }
             npuFailures += failureKey
             Log.w(TAG, "NPU unavailable for $modelName; falling back to Vulkan")
-            useVulkan("Couldn't start the NPU; using the GPU")
+            useVulkan(NpuNote.CouldNotStart)
             return
         }
         useVulkan(note)
     }
 
-    private fun useVulkan(note: String?) {
+    private fun useVulkan(note: NpuNote?) {
         Waifu2x.useVulkan()
         activeNpu = null
-        val label = if (Waifu2x.cpuMode) ProcessingBackend.CPU.label else ProcessingBackend.VULKAN.label
-        mutableStatus.value = EngineStatus(backendLabel = label, npuNote = note)
+        mutableStatus.value = EngineStatus(cpu = Waifu2x.cpuMode, note = note)
     }
 
     /**
@@ -354,7 +396,7 @@ object UpscaleEngine {
         if (result != null || npu == null || Waifu2x.isAbortRequested()) return result
         Log.w(TAG, "NPU inference failed ($npu); retrying on Vulkan")
         npuFailures += npu
-        useVulkan("NPU failed on a page; using the GPU until the app restarts")
+        useVulkan(NpuNote.FailedOnPage)
         Waifu2x.prepareProcessing()
         return Waifu2x.process(input, id)
     }

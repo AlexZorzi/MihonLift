@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import android.net.Uri
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -58,10 +60,10 @@ object Routes {
     fun compare(relPath: String) = "compare/${Uri.encode(relPath)}"
 }
 
-private enum class Tab(val label: String, val selected: ImageVector, val unselected: ImageVector) {
-    LIBRARY("Library", Icons.Filled.CollectionsBookmark, Icons.Outlined.CollectionsBookmark),
-    QUEUE("Queue", Icons.Filled.Upload, Icons.Outlined.Upload),
-    MORE("More", Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz),
+private enum class Tab(@androidx.annotation.StringRes val labelRes: Int, val selected: ImageVector, val unselected: ImageVector) {
+    LIBRARY(R.string.tab_library, Icons.Filled.CollectionsBookmark, Icons.Outlined.CollectionsBookmark),
+    QUEUE(R.string.tab_queue, Icons.Filled.Upload, Icons.Outlined.Upload),
+    MORE(R.string.tab_more, Icons.Filled.MoreHoriz, Icons.Outlined.MoreHoriz),
 }
 
 @Composable
@@ -104,19 +106,20 @@ private fun Home(container: AppContainer, nav: NavHostController) {
         bottomBar = {
             NavigationBar {
                 Tab.entries.forEachIndexed { i, t ->
+                    val label = stringResource(t.labelRes)
                     NavigationBarItem(
                         selected = tab == i,
                         onClick = { tab = i },
                         icon = {
                             if (t == Tab.QUEUE && queue.isNotEmpty()) {
                                 BadgedBox(badge = { androidx.compose.material3.Badge { Text("${queue.size}") } }) {
-                                    Icon(if (tab == i) t.selected else t.unselected, t.label)
+                                    Icon(if (tab == i) t.selected else t.unselected, label)
                                 }
                             } else {
-                                Icon(if (tab == i) t.selected else t.unselected, t.label)
+                                Icon(if (tab == i) t.selected else t.unselected, label)
                             }
                         },
-                        label = { Text(t.label) },
+                        label = { Text(label) },
                     )
                 }
             }
@@ -142,5 +145,5 @@ private fun Home(container: AppContainer, nav: NavHostController) {
 
 @Composable
 fun BackButton(onBack: () -> Unit) {
-    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back)) }
 }

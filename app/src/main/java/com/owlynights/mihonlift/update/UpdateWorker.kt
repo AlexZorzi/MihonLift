@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.update
 
+import com.owlynights.mihonlift.i18n.localized
 import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationCompat
@@ -26,8 +27,8 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         if (prefs.getString(KEY_NOTIFIED, null) == release.version) return Result.success()
         val n = NotificationCompat.Builder(applicationContext, Notifications.CHANNEL_UPDATES)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("MihonLift ${release.version} is available")
-            .setContentText("Open More › Check for updates to install it")
+            .setContentTitle(applicationContext.localized().getString(R.string.update_notif_title, release.version))
+            .setContentText(applicationContext.localized().getString(R.string.update_notif_text))
             .setContentIntent(Notifications.contentIntent(applicationContext))
             .setAutoCancel(true)
             .build()

@@ -1,5 +1,10 @@
 package com.owlynights.mihonlift.ui.settings
 
+import androidx.compose.material.icons.outlined.Language
+import com.owlynights.mihonlift.i18n.AppLanguage
+import androidx.compose.ui.platform.LocalContext
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.material.icons.outlined.Insights
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -72,6 +77,9 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     val s by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val repo = container.settings
     val snackbar = remember { SnackbarHostState() }
+    val ctx = LocalContext.current
+    // Strings read outside composition (callbacks, lambdas) come from here: follows the app language.
+    val res = androidx.compose.ui.platform.LocalResources.current
     var confirmNoBackups by remember { mutableStateOf(false) }
     var folderName by remember { mutableStateOf<String?>(null) }
     androidx.compose.runtime.LaunchedEffect(s.treeUri) { folderName = container.location()?.root?.name }
@@ -86,56 +94,56 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 is FolderCheck.Ok -> {
                     repo.setTreeUri(uri.toString())
                     container.invalidateLocation()
-                    snackbar.showSnackbar("Using \"${c.rootName}\"")
+                    snackbar.showSnackbar(res.getString(R.string.settings_using_folder, c.rootName))
                     container.scanNow()
                 }
-                is FolderCheck.Invalid -> snackbar.showSnackbar(c.message)
+                is FolderCheck.Invalid -> snackbar.showSnackbar(res.getString(c.reason))
                 FolderCheck.None -> Unit
             }
         }
     }
 
-    fun off0(v: Int, unit: String = "px") = if (v == 0) "Off" else "$v $unit"
+    fun off0(v: Int) = if (v == 0) res.getString(R.string.value_off) else res.getString(R.string.value_px, v)
     fun constraintsChanged() = scope.launch {
         // Re-apply constraints to a worker that is still waiting.
         WorkScheduler.reapplyConstraints(container.context, container.settings.current())
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Settings") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.settings_title)) }, navigationIcon = { BackButton(onBack) }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
-            PreferenceHeader("Upscaling")
+            PreferenceHeader(stringResource(R.string.settings_section_upscaling))
             ListPreference(
-                title = "Model",
+                title = stringResource(R.string.setting_model),
                 value = s.model,
                 entries = UpscaleModel.entries.map { it to it.label },
                 icon = Icons.Outlined.AutoAwesome,
-                subtitle = "${s.model.label} — ${s.model.description}",
+                subtitle = "${s.model.label} — ${stringResource(s.model.descriptionRes)}",
             ) { scope.launch { repo.setModel(it) } }
             ListPreference(
-                title = "Scale",
+                title = stringResource(R.string.setting_scale),
                 value = s.engineConfig.effectiveScale,
                 entries = s.model.scales.map { it to "${it}x" },
                 icon = Icons.Outlined.ZoomIn,
             ) { scope.launch { repo.setScale(it) } }
             if (s.model.noiseLevels.isNotEmpty()) {
                 ListPreference(
-                    title = "Denoise",
+                    title = stringResource(R.string.setting_denoise),
                     value = s.engineConfig.effectiveNoise,
-                    entries = s.model.noiseLevels,
+                    entries = s.model.noiseLevels.map { (v, label) -> v to stringResource(label) },
                     icon = Icons.Outlined.BlurOn,
                 ) { scope.launch { repo.setNoise(it) } }
             }
             ListPreference(
-                title = "Model for color pages",
+                title = stringResource(R.string.setting_color_model),
                 value = s.colorModel,
-                entries = listOf<Pair<UpscaleModel?, String>>(null to "Same as above") +
+                entries = listOf<Pair<UpscaleModel?, String>>(null to stringResource(R.string.setting_color_model_same)) +
                     UpscaleModel.entries.filter { it != s.model }.map { it to it.label },
                 icon = Icons.Outlined.Palette,
-                subtitle = s.colorModel?.let { "${it.label} for pages in color (e.g. manhwa), ${s.model.label} for black and white" }
-                    ?: "Same as above. Pick another model for pages in color, e.g. Real-ESRGAN for manhwa",
+                subtitle = s.colorModel?.let { stringResource(R.string.setting_color_model_on, it.label, s.model.label) }
+                    ?: stringResource(R.string.setting_color_model_off),
             ) { scope.launch { repo.setColorModel(it) } }
             val npu = deviceNpu
             val backendEntries = ProcessingBackend.entries.filter {
@@ -149,76 +157,77 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             }
             val npuModel = NpuModels.modelName(s.engineConfig)
             val backendSubtitle = buildString {
-                append(s.backend.label)
+                append(s.backend.label(ctx))
                 val usesNpu = s.backend == ProcessingBackend.AUTO || s.backend.isNpu
                 when {
-                    s.backend == ProcessingBackend.CPU -> append(" — much slower and warmer than the GPU")
+                    s.backend == ProcessingBackend.CPU -> append(" — " + res.getString(R.string.processor_cpu_note))
                     npu == null -> Unit
                     !usesNpu -> Unit
-                    npu == DeviceNpu.None && s.backend == ProcessingBackend.AUTO -> append(" — no NPU found, using the GPU")
-                    npu == DeviceNpu.None -> append(" — not available on this device, using the GPU")
-                    s.backend == ProcessingBackend.AUTO -> append(" — ${npu.label}")
+                    npu == DeviceNpu.None && s.backend == ProcessingBackend.AUTO -> append(" — " + res.getString(R.string.processor_no_npu_found))
+                    npu == DeviceNpu.None -> append(" — " + res.getString(R.string.processor_not_available))
+                    s.backend == ProcessingBackend.AUTO -> append(" — ${npu.label(ctx)}")
                 }
                 if (usesNpu && npu != null && npu != DeviceNpu.None && npuModel == null) {
-                    append("\n${s.model.label} ${s.engineConfig.effectiveScale}x runs on the GPU. ${NpuModels.SUPPORTED_DESCRIPTION}.")
+                    append("\n" + res.getString(R.string.processor_model_on_gpu, s.model.label, s.engineConfig.effectiveScale))
+                    append(" " + res.getString(NpuModels.SUPPORTED_DESCRIPTION) + ".")
                 }
             }
             ListPreference(
-                title = "Processor",
+                title = stringResource(R.string.setting_processor),
                 value = s.backend,
                 entries = backendEntries.map { b ->
                     b to when {
-                        b == ProcessingBackend.AUTO -> "Automatic (NPU when possible)"
-                        b == ProcessingBackend.QUALCOMM && npu is DeviceNpu.Qualcomm -> npu.label
-                        b == ProcessingBackend.CPU -> "CPU (slow, no GPU needed)"
-                        else -> b.label
+                        b == ProcessingBackend.AUTO -> stringResource(R.string.processor_auto_long)
+                        b == ProcessingBackend.QUALCOMM && npu is DeviceNpu.Qualcomm -> npu.label(ctx)
+                        b == ProcessingBackend.CPU -> stringResource(R.string.processor_cpu_long)
+                        else -> b.label(ctx)
                     }
                 },
                 icon = Icons.Outlined.DeveloperBoard,
                 subtitle = backendSubtitle,
             ) { scope.launch { repo.setBackend(it) } }
             ListPreference(
-                title = "Precision",
+                title = stringResource(R.string.setting_precision),
                 value = s.precision,
-                entries = listOf(0 to "FP16 (fast)", 1 to "FP32 (exact, slower)", 3 to "BF16"),
+                entries = listOf(0 to stringResource(R.string.precision_fp16), 1 to stringResource(R.string.precision_fp32), 3 to "BF16"),
                 icon = Icons.Outlined.Memory,
             ) { scope.launch { repo.setPrecision(it) } }
             SliderPreference(
-                title = "Tile size",
+                title = stringResource(R.string.setting_tile_size),
                 value = s.tileSize,
                 range = 64..512,
                 step = 32,
                 icon = Icons.Outlined.GridOn,
-                format = { "$it px (larger is faster, uses more GPU memory)" },
+                format = { res.getString(R.string.setting_tile_size_value, it) },
             ) { scope.launch { repo.setTileSize(it) } }
             SliderPreference(
-                title = "Pause between tiles",
+                title = stringResource(R.string.setting_tile_pause),
                 value = s.tileSleepMs,
                 range = 0..50,
                 step = 5,
                 icon = Icons.Outlined.Speed,
-                format = { if (it == 0) "Off (full speed)" else "$it ms (cooler, slower)" },
+                format = { if (it == 0) res.getString(R.string.setting_tile_pause_off) else res.getString(R.string.setting_tile_pause_value, it) },
             ) { scope.launch { repo.setTileSleepMs(it) } }
 
-            PreferenceHeader("Pages")
+            PreferenceHeader(stringResource(R.string.settings_section_pages))
             SliderPreference(
-                title = "Skip pages already this wide",
+                title = stringResource(R.string.setting_skip_width),
                 value = s.skipIfWidthAtLeast,
                 range = 0..4000,
                 step = 100,
                 icon = Icons.Outlined.SkipNext,
-                format = { if (it == 0) "Never skip" else "≥ $it px" },
+                format = { if (it == 0) res.getString(R.string.setting_skip_width_never) else res.getString(R.string.setting_skip_width_value, it) },
             ) { scope.launch { repo.setSkipIfWidthAtLeast(it) } }
             SliderPreference(
-                title = "Processing max width",
+                title = stringResource(R.string.setting_processing_width),
                 value = s.processingMaxWidth,
                 range = 0..4000,
                 step = 100,
                 icon = Icons.Outlined.PhotoSizeSelectLarge,
-                format = { if (it == 0) "Off" else "Shrink input to $it px first" },
+                format = { if (it == 0) res.getString(R.string.value_off) else res.getString(R.string.setting_processing_width_value, it) },
             ) { scope.launch { repo.setProcessingMaxWidth(it) } }
             SliderPreference(
-                title = "Output max width",
+                title = stringResource(R.string.setting_output_width),
                 value = s.outputMaxWidth,
                 range = 0..6000,
                 step = 100,
@@ -226,123 +235,129 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 format = { off0(it) },
             ) { scope.launch { repo.setOutputMaxWidth(it) } }
             SliderPreference(
-                title = "Output max size",
+                title = stringResource(R.string.setting_output_size),
                 value = s.outputMaxMegapixels,
                 range = 5..100,
                 step = 5,
                 icon = Icons.Outlined.Image,
-                format = { "$it megapixels" },
+                format = { res.getString(R.string.setting_output_size_value, it) },
             ) { scope.launch { repo.setOutputMaxMegapixels(it) } }
             SliderPreference(
-                title = "JPEG / WebP quality",
+                title = stringResource(R.string.setting_quality),
                 value = s.quality,
                 range = 50..100,
                 step = 1,
                 icon = Icons.Outlined.HighQuality,
             ) { scope.launch { repo.setQuality(it) } }
             SwitchPreference(
-                title = "Convert PNG to WebP",
-                subtitle = "Much smaller files. The page is renamed to .webp",
+                title = stringResource(R.string.setting_png_to_webp),
+                subtitle = stringResource(R.string.setting_png_to_webp_summary),
                 checked = s.convertPngToWebp,
             ) { scope.launch { repo.setConvertPngToWebp(it) } }
             Text(
-                "AVIF, HEIF and JXL pages cannot be encoded by Android; they are written as WebP (renamed to .webp). GIFs are kept as they are.",
+                stringResource(R.string.settings_formats_note),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            PreferenceHeader("Backups")
+            PreferenceHeader(stringResource(R.string.settings_section_backups))
             SwitchPreference(
-                title = "Back up originals",
-                subtitle = "Needed to restore originals or re-run with other settings",
+                title = stringResource(R.string.setting_backups),
+                subtitle = stringResource(R.string.setting_backups_summary),
                 checked = s.backups,
                 icon = Icons.Outlined.Restore,
             ) { v -> if (v) scope.launch { repo.setBackups(true) } else confirmNoBackups = true }
             SliderPreference(
-                title = "Delete backups older than",
+                title = stringResource(R.string.setting_retention),
                 value = s.backupRetentionDays,
                 range = 0..365,
                 step = 1,
                 icon = Icons.Outlined.DeleteSweep,
-                format = { if (it == 0) "Never" else "$it days" },
+                format = { if (it == 0) res.getString(R.string.value_never) else res.getQuantityString(R.plurals.days, it, it) },
             ) { scope.launch { repo.setBackupRetentionDays(it) } }
             SwitchPreference(
-                title = "Delete backups of removed chapters",
-                subtitle = "When a manga or chapter is deleted in Mihon, its originals are deleted too",
+                title = stringResource(R.string.setting_orphans),
+                subtitle = stringResource(R.string.setting_orphans_summary),
                 checked = s.deleteOrphanBackups,
                 icon = Icons.Outlined.DeleteSweep,
             ) { scope.launch { repo.setDeleteOrphanBackups(it) } }
 
-            PreferenceHeader("Background")
+            PreferenceHeader(stringResource(R.string.settings_section_background))
             val askNotifications = com.owlynights.mihonlift.ui.components.rememberNotificationPermissionRequest()
-            SwitchPreference("Auto-upscale new downloads", checked = s.autoUpscaleNewDownloads, icon = Icons.Outlined.Sync) {
+            SwitchPreference(stringResource(R.string.setting_auto_upscale), checked = s.autoUpscaleNewDownloads, icon = Icons.Outlined.Sync) {
                 if (it) askNotifications()
                 scope.launch { repo.setAutoUpscale(it) }
             }
-            SwitchPreference("Only while charging", checked = s.requireCharging, icon = Icons.Outlined.BatteryChargingFull) {
+            SwitchPreference(stringResource(R.string.setting_charging), checked = s.requireCharging, icon = Icons.Outlined.BatteryChargingFull) {
                 scope.launch {
                     repo.setRequireCharging(it)
                     constraintsChanged()
                 }
             }
-            SwitchPreference("Only when battery is not low", checked = s.requireBatteryNotLow, icon = Icons.Outlined.BatteryStd) {
+            SwitchPreference(stringResource(R.string.setting_battery_not_low), checked = s.requireBatteryNotLow, icon = Icons.Outlined.BatteryStd) {
                 scope.launch {
                     repo.setRequireBatteryNotLow(it)
                     constraintsChanged()
                 }
             }
-            SwitchPreference("Only when the device is idle", checked = s.requireDeviceIdle, icon = Icons.Outlined.Bedtime) {
+            SwitchPreference(stringResource(R.string.setting_idle), checked = s.requireDeviceIdle, icon = Icons.Outlined.Bedtime) {
                 scope.launch {
                     repo.setRequireDeviceIdle(it)
                     constraintsChanged()
                 }
             }
             SwitchPreference(
-                title = "Pause when the phone is hot",
-                subtitle = if (s.thermalPause) {
-                    "Waits until it cools down. The queue also has a \"Continue anyway\" button"
-                } else {
-                    "Off: keeps upscaling when hot. Android still slows the phone down if needed"
-                },
+                title = stringResource(R.string.setting_thermal),
+                subtitle = stringResource(if (s.thermalPause) R.string.setting_thermal_on else R.string.setting_thermal_off),
                 checked = s.thermalPause,
                 icon = Icons.Outlined.Thermostat,
             ) { scope.launch { repo.setThermalPause(it) } }
             UnrestrictedBackgroundPreference()
 
-            PreferenceHeader("Storage")
+            PreferenceHeader(stringResource(R.string.settings_section_storage))
             TextPreference(
-                title = "Mihon storage folder",
-                subtitle = folderName ?: "Not accessible — pick it again",
+                title = stringResource(R.string.setting_folder),
+                subtitle = folderName ?: stringResource(R.string.setting_folder_missing),
                 icon = Icons.Outlined.Folder,
                 onClick = { picker.launch(null) },
             )
 
-            PreferenceHeader("Privacy")
+            PreferenceHeader(stringResource(R.string.settings_section_privacy))
             SwitchPreference(
-                title = "Share anonymous statistics",
-                subtitle = "Usage statistics and crash reports. Never your manga, titles, file names or pages.",
+                title = stringResource(R.string.setting_analytics),
+                subtitle = stringResource(R.string.setting_analytics_summary),
                 checked = s.analyticsEnabled,
                 icon = Icons.Outlined.Insights,
             ) { scope.launch { repo.setAnalyticsEnabled(it) } }
             SwitchPreference(
-                title = "Check for updates",
-                subtitle = "Once a day, asks GitHub whether a newer release exists, and notifies you. " +
-                    "Nothing is downloaded or installed without you.",
+                title = stringResource(R.string.setting_updates),
+                subtitle = stringResource(R.string.setting_updates_summary),
                 checked = s.checkForUpdates,
                 icon = Icons.Outlined.SystemUpdate,
             ) { scope.launch { repo.setCheckForUpdates(it) } }
 
-            PreferenceHeader("Appearance")
+            PreferenceHeader(stringResource(R.string.settings_section_appearance))
             ListPreference(
-                title = "Theme",
+                title = stringResource(R.string.setting_language),
+                value = AppLanguage.current(),
+                entries = listOf<Pair<String?, String>>(null to stringResource(R.string.language_system)) +
+                    AppLanguage.available.map { it to AppLanguage.displayName(it) },
+                icon = Icons.Outlined.Language,
+            ) {
+                AppLanguage.set(it)
+                // Notification channel names follow the language too.
+                com.owlynights.mihonlift.work.Notifications.createChannels(ctx)
+            }
+            ListPreference(
+                title = stringResource(R.string.setting_theme),
                 value = s.themeMode,
-                entries = listOf(0 to "Follow system", 1 to "Light", 2 to "Dark"),
+                entries = listOf(0 to stringResource(R.string.theme_system), 1 to stringResource(R.string.theme_light), 2 to stringResource(R.string.theme_dark)),
                 icon = Icons.Outlined.Palette,
             ) { scope.launch { repo.setThemeMode(it) } }
 
             Text(
-                "Settings id ${s.configHash}: chapters upscaled with other output settings show as outdated.",
+                stringResource(R.string.settings_id_note, s.configHash),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(16.dp),
@@ -353,15 +368,15 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
     if (confirmNoBackups) {
         AlertDialog(
             onDismissRequest = { confirmNoBackups = false },
-            title = { Text("Turn off backups?") },
-            text = { Text("Pages upscaled from now on are overwritten without keeping the original. You will not be able to restore them or re-run them with other settings.") },
+            title = { Text(stringResource(R.string.backups_off_title)) },
+            text = { Text(stringResource(R.string.backups_off_text)) },
             confirmButton = {
                 TextButton(onClick = {
                     confirmNoBackups = false
                     scope.launch { repo.setBackups(false) }
-                }) { Text("Turn off", color = MaterialTheme.colorScheme.error) }
+                }) { Text(stringResource(R.string.action_turn_off), color = MaterialTheme.colorScheme.error) }
             },
-            dismissButton = { TextButton(onClick = { confirmNoBackups = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { confirmNoBackups = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -376,12 +391,8 @@ private fun UnrestrictedBackgroundPreference() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val exempt = com.owlynights.mihonlift.ui.components.rememberBatteryExempt()
     TextPreference(
-        title = "Unrestricted background",
-        subtitle = if (exempt) {
-            "On: background upscaling runs without interruptions"
-        } else {
-            "Off: Android may pause background upscaling every ~10 minutes. Tap to allow"
-        },
+        title = stringResource(R.string.setting_unrestricted),
+        subtitle = stringResource(if (exempt) R.string.setting_unrestricted_on else R.string.setting_unrestricted_off),
         icon = Icons.Outlined.BatterySaver,
         onClick = { com.owlynights.mihonlift.ui.components.openBatteryExemption(context, exempt) },
     )

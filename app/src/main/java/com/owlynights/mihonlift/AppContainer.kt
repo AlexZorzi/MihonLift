@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift
 
+import com.owlynights.mihonlift.i18n.localized
 import android.content.Context
 import android.net.Uri
 import com.owlynights.mihonlift.data.AppDatabase
@@ -37,6 +38,8 @@ data class UpscaleProgress(
     val pausedReason: String? = null,
     /** Waiting for a fresh download to settle; the queue offers "Start now". */
     val settling: Boolean = false,
+    /** Seconds left of the settle wait while [settling]. */
+    val settleSecondsLeft: Int = 0,
     /** Paused because the phone is hot; the queue offers "Continue anyway". */
     val hot: Boolean = false,
     val chapterPath: String? = null,
@@ -201,7 +204,7 @@ class AppContainer(val context: Context) {
             _scan.update { it.copy(scanning = true, error = null) }
             try {
                 val s = settings.current()
-                val loc = location() ?: throw IllegalStateException("Mihon folder not accessible. Pick it again in Settings.")
+                val loc = location() ?: throw IllegalStateException(context.localized().getString(R.string.error_folder_not_accessible_long))
                 val io = chapterIo()!!
                 val r = LibraryScanner(db).scan(loc, io, s)
                 _scan.update { ScanState(false, r, null, System.currentTimeMillis()) }
@@ -280,7 +283,7 @@ class AppContainer(val context: Context) {
     data class RestoreSummary(val chapters: Int, val failed: Int, val firstError: String?)
 
     suspend fun restore(chapters: List<ChapterEntity>): RestoreSummary = detached {
-        val io = chapterIo() ?: return@detached RestoreSummary(0, chapters.size, "Mihon folder not accessible")
+        val io = chapterIo() ?: return@detached RestoreSummary(0, chapters.size, context.localized().getString(R.string.error_folder_not_accessible))
         var ok = 0
         var failed = 0
         var firstError: String? = null
@@ -289,7 +292,7 @@ class AppContainer(val context: Context) {
                 val fresh = db.chapters().get(c.relPath) ?: return@withLock
                 if (fresh.status == ChapterStatus.RUNNING) {
                     failed++
-                    firstError = firstError ?: "${fresh.name} is being upscaled"
+                    firstError = firstError ?: context.localized().getString(R.string.error_being_upscaled, fresh.name)
                     return@withLock
                 }
                 val r = io.restore(fresh)

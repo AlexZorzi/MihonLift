@@ -394,7 +394,7 @@ class ChapterIo(
         .put("model", s.engineConfig.model.id)
         .put("scale", s.engineConfig.effectiveScale)
         .put("noise", s.engineConfig.effectiveNoise)
-        .put("summary", s.configSummary)
+        .put("summary", s.configSummary(context))
         .put("date", System.currentTimeMillis())
         .put("pages", done)
         .put("skipped", skipped)

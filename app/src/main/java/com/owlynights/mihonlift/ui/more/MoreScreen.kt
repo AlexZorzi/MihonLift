@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.more
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -61,8 +63,8 @@ fun MoreScreen(
         }
         HorizontalDivider()
         SwitchPreference(
-            title = "Auto-upscale new downloads",
-            subtitle = "Queue chapters as soon as Mihon finishes downloading them, with progress in a notification",
+            title = stringResource(R.string.setting_auto_upscale),
+            subtitle = stringResource(R.string.more_auto_upscale_summary),
             checked = s.autoUpscaleNewDownloads,
             icon = Icons.Outlined.Sync,
         ) { v ->
@@ -70,13 +72,13 @@ fun MoreScreen(
             scope.launch { container.settings.setAutoUpscale(v) }
         }
         HorizontalDivider()
-        TextPreference("Upscale queue", icon = Icons.Outlined.Upload, onClick = onQueue)
-        TextPreference("Storage & backups", icon = Icons.Outlined.Storage, onClick = onStorage)
+        TextPreference(stringResource(R.string.queue_title), icon = Icons.Outlined.Upload, onClick = onQueue)
+        TextPreference(stringResource(R.string.storage_title), icon = Icons.Outlined.Storage, onClick = onStorage)
         HorizontalDivider()
-        TextPreference("Settings", icon = Icons.Outlined.Settings, onClick = onSettings)
-        TextPreference("Engine test", subtitle = "Upscale a single picture to check speed and quality", icon = Icons.Outlined.Memory, onClick = onEngine)
+        TextPreference(stringResource(R.string.settings_title), icon = Icons.Outlined.Settings, onClick = onSettings)
+        TextPreference(stringResource(R.string.engine_test_title), subtitle = stringResource(R.string.more_engine_test_summary), icon = Icons.Outlined.Memory, onClick = onEngine)
         com.owlynights.mihonlift.ui.update.UpdatePreference()
-        TextPreference("Logs and bug reports", subtitle = "Export the app log or report a problem on GitHub", icon = Icons.Outlined.BugReport, onClick = onLogs)
-        TextPreference("About", icon = Icons.Outlined.Info, onClick = onAbout)
+        TextPreference(stringResource(R.string.logs_title), subtitle = stringResource(R.string.more_logs_summary), icon = Icons.Outlined.BugReport, onClick = onLogs)
+        TextPreference(stringResource(R.string.about_title), icon = Icons.Outlined.Info, onClick = onAbout)
     }
 }

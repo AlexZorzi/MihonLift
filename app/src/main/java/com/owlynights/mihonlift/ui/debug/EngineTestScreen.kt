@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.debug
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
@@ -103,7 +105,8 @@ private sealed interface TestProcessor {
     }
 }
 
-private val precisionLabels = listOf(0 to "FP16 (fast)", 1 to "FP32 (exact, slower)", 3 to "BF16")
+/** Short precision names for run titles (technical, not translated). */
+private val precisionShort = mapOf(0 to "FP16", 1 to "FP32", 3 to "BF16")
 
 private data class TestRun(val title: String, val detail: String, val ok: Boolean)
 
@@ -147,7 +150,11 @@ private suspend fun saveToPictures(context: Context, bitmap: Bitmap, name: Strin
  */
 @Composable
 fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
-    val context = container.context
+    // The screen's context: its strings follow the app language (also on Android 10-12).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // Strings read outside composition (callbacks, lambdas) come from here: follows the app language.
+    val res = androidx.compose.ui.platform.LocalResources.current
+    val precisionLabels = listOf(0 to stringResource(R.string.precision_fp16), 1 to stringResource(R.string.precision_fp32), 3 to "BF16")
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
@@ -169,7 +176,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
 
     // Test options; start from the saved settings.
     var loaded by remember { mutableStateOf(false) }
-    var processor by remember { mutableStateOf<TestProcessor>(TestProcessor.Backend(ProcessingBackend.AUTO, "Automatic")) }
+    var processor by remember { mutableStateOf<TestProcessor>(TestProcessor.Backend(ProcessingBackend.AUTO, res.getString(R.string.processor_auto))) }
     var model by remember { mutableStateOf(UpscaleModel.REAL_CUGAN_SE) }
     var scale by remember { mutableIntStateOf(2) }
     var noise by remember { mutableIntStateOf(UpscaleModel.REAL_CUGAN_SE.defaultNoise) }
@@ -183,7 +190,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         noise = s.engineConfig.effectiveNoise
         precision = s.precision
         tileSize = s.tileSize
-        processor = TestProcessor.Backend(s.backend, s.backend.label)
+        processor = TestProcessor.Backend(s.backend, s.backend.label(context))
     }
 
     LaunchedEffect(Unit) {
@@ -229,20 +236,20 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                     ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, _, _ ->
                         d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
                     }
-                }.onFailure { status = "Could not open: ${it.message}" }.getOrNull()
+                }.onFailure { status = res.getString(R.string.engine_open_failed, it.message ?: "") }.getOrNull()
             }
         }
     }
 
     val npu = deviceNpu
     val processorChoices = buildList {
-        add(TestProcessor.Backend(ProcessingBackend.AUTO, "Automatic (NPU when possible)"))
-        add(TestProcessor.Backend(ProcessingBackend.VULKAN, ProcessingBackend.VULKAN.label))
-        add(TestProcessor.Backend(ProcessingBackend.CPU, "CPU (ncnn, slow)"))
-        if (npu is DeviceNpu.Qualcomm) add(TestProcessor.Backend(ProcessingBackend.QUALCOMM, npu.label))
-        if (npu == DeviceNpu.MediaTek) add(TestProcessor.Backend(ProcessingBackend.MEDIATEK, ProcessingBackend.MEDIATEK.label))
-        if (npu == DeviceNpu.GoogleTensor) add(TestProcessor.Backend(ProcessingBackend.GOOGLE_TENSOR, ProcessingBackend.GOOGLE_TENSOR.label))
-        if (npu == DeviceNpu.Exynos) add(TestProcessor.Backend(ProcessingBackend.EXYNOS, ProcessingBackend.EXYNOS.label))
+        add(TestProcessor.Backend(ProcessingBackend.AUTO, stringResource(R.string.processor_auto_long)))
+        add(TestProcessor.Backend(ProcessingBackend.VULKAN, ProcessingBackend.VULKAN.label(context)))
+        add(TestProcessor.Backend(ProcessingBackend.CPU, stringResource(R.string.processor_cpu_long)))
+        if (npu is DeviceNpu.Qualcomm) add(TestProcessor.Backend(ProcessingBackend.QUALCOMM, npu.label(context)))
+        if (npu == DeviceNpu.MediaTek) add(TestProcessor.Backend(ProcessingBackend.MEDIATEK, ProcessingBackend.MEDIATEK.label(context)))
+        if (npu == DeviceNpu.GoogleTensor) add(TestProcessor.Backend(ProcessingBackend.GOOGLE_TENSOR, ProcessingBackend.GOOGLE_TENSOR.label(context)))
+        if (npu == DeviceNpu.Exynos) add(TestProcessor.Backend(ProcessingBackend.EXYNOS, ProcessingBackend.EXYNOS.label(context)))
         if (BuildConfig.DEBUG) add(TestProcessor.LiteRtCpu)
     }
     val backend = (processor as? TestProcessor.Backend)?.backend
@@ -258,7 +265,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     val npuModel = NpuModels.modelName(config)
     val wantsNpu = processor == TestProcessor.LiteRtCpu || backend?.isNpu == true
     val ncnnOptionsApply = processor != TestProcessor.LiteRtCpu && backend?.isNpu != true
-    val noiseLabel = model.noiseLevels.firstOrNull { it.first == config.effectiveNoise }?.second
+    val noiseLabel = model.noiseLabelRes(config.effectiveNoise)?.let { stringResource(it) }
     val configLabel = listOfNotNull(model.label, "${config.effectiveScale}x", noiseLabel).joinToString(" · ")
 
     /** Every model on the center crop of the image, one after the other, for the side-by-side grid. */
@@ -270,7 +277,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         val cw = minOf(full.width, COMPARE_CROP)
         val ch = minOf(full.height, COMPARE_CROP)
         val src = if (cw == full.width && ch == full.height) full else Bitmap.createBitmap(full, (full.width - cw) / 2, (full.height - ch) / 2, cw, ch)
-        comparison.add(ModelResult("Original", "${src.width}×${src.height}", src))
+        comparison.add(ModelResult(res.getString(R.string.compare_original), "${src.width}×${src.height}", src))
         val base = config
         val chosen = processor
         scope.launch {
@@ -279,31 +286,31 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 if (cancelCompare) break
                 // Each model at the closest scale it has; the chosen denoise only means something for the chosen model.
                 val cfg = base.copy(model = m, scale = m.effectiveScale(base.scale), noise = if (m == base.model) base.noise else m.defaultNoise)
-                compareStatus = "Model ${i + 1} of ${models.size}: ${m.label}"
+                compareStatus = res.getString(R.string.engine_compare_progress, i + 1, models.size, m.label)
                 val started = System.currentTimeMillis()
                 val (out, label) = withContext(Dispatchers.Default) {
                     if (chosen == TestProcessor.LiteRtCpu) {
                         UpscaleEngine.debugLiteRtCpu(context, cfg, src)
                     } else {
                         UpscaleEngine.exclusive {
-                            if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to "model init failed"
+                            if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to res.getString(R.string.engine_init_failed)
                             val o = UpscaleEngine.upscale(src)
-                            o to UpscaleEngine.status.value.backendLabel
+                            o to UpscaleEngine.status.value.backendLabel(context)
                         }
                     }
                 }
                 if (cancelCompare) break
                 val millis = System.currentTimeMillis() - started
-                val noise = m.noiseLevels.firstOrNull { it.first == cfg.effectiveNoise }?.second
+                val noise = m.noiseLabelRes(cfg.effectiveNoise)?.let { res.getString(it) }
                 comparison.add(
                     ModelResult(
                         title = listOfNotNull(m.label, "${cfg.effectiveScale}x", noise).joinToString(" · "),
-                        detail = if (out != null) "${out.width}×${out.height} · $millis ms · $label" else "Failed: $label",
+                        detail = if (out != null) "${out.width}×${out.height} · $millis ms · $label" else res.getString(R.string.engine_failed, label),
                         bitmap = out,
                     ),
                 )
             }
-            compareStatus = if (cancelCompare) "Comparison cancelled" else null
+            compareStatus = if (cancelCompare) res.getString(R.string.engine_compare_cancelled) else null
             busy = false
         }
     }
@@ -312,7 +319,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         val src = input ?: return
         busy = true
         output = null
-        status = "Initializing…"
+        status = res.getString(R.string.engine_initializing)
         val chosen = processor
         val cfg = config
         scope.launch {
@@ -323,12 +330,12 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                     UpscaleEngine.debugLiteRtCpu(context, cfg, src)
                 } else {
                     UpscaleEngine.exclusive {
-                        if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to "Model init failed"
+                        if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to res.getString(R.string.engine_init_failed)
                         initMs = System.currentTimeMillis() - started
                         val out = UpscaleEngine.upscale(src)
                         // Read after the run: an NPU failure switches to the GPU mid-page.
                         val st = UpscaleEngine.status.value
-                        out to (st.backendLabel + (st.npuNote?.let { " ($it)" } ?: ""))
+                        out to (st.backendLabel(context) + (st.noteText(context)?.let { " ($it)" } ?: ""))
                     }
                 }
             }
@@ -338,12 +345,12 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 .joinToString("_")
             showOutput = true
             busy = false
-            val precisionLabel = if (ncnnOptionsApply) " · " + (precisionLabels.firstOrNull { it.first == cfg.precision }?.second?.substringBefore(" ") ?: "FP16") + " · tile ${cfg.tileSize}" else ""
+            val precisionLabel = if (ncnnOptionsApply) " · " + (precisionShort[cfg.precision] ?: "FP16") + " · tile ${cfg.tileSize}" else ""
             val detail = if (out != null) {
                 "${src.width}×${src.height} → ${out.width}×${out.height} · " +
                     (if (initMs > 0) "init $initMs ms · upscale ${total - initMs} ms" else "$total ms")
             } else {
-                "Failed: $label"
+                res.getString(R.string.engine_failed, label)
             }
             status = if (out != null) "$label · $detail" else detail
             runs.add(0, TestRun("$label · $configLabel$precisionLabel", detail, out != null))
@@ -352,7 +359,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Engine test") }, navigationIcon = { BackButton(onBack) }) },
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.engine_test_title)) }, navigationIcon = { BackButton(onBack) }) },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).verticalScroll(rememberScrollState())) {
@@ -361,87 +368,87 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
             ) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("Engine", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(stringResource(R.string.engine_card_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     val cs = MaterialTheme.colorScheme
                     Text(
-                        if (UpscaleEngine.isAvailable) "Native library loaded" else "Native library NOT loaded (unsupported ABI?)",
+                        stringResource(if (UpscaleEngine.isAvailable) R.string.engine_native_ok else R.string.engine_native_missing),
                         style = MaterialTheme.typography.bodyMedium,
                         color = cs.onSurfaceVariant,
                     )
-                    Text("NPU on this device: ${npu?.label ?: "checking…"}", style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
+                    Text(stringResource(R.string.engine_npu_on_device, npu?.label(context) ?: "…"), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     Text(
-                        "Last used: ${engine.backendLabel}" + (engine.npuNote?.let { " · $it" } ?: ""),
+                        stringResource(R.string.engine_last_used, engine.backendLabel(context)) + (engine.noteText(context)?.let { " · $it" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                 }
             }
 
-            PreferenceHeader("Image")
+            PreferenceHeader(stringResource(R.string.engine_image))
             TextPreference(
-                title = "Test image",
-                subtitle = input?.let { "${if (inputIsSample) "Sample page · " else ""}${it.width}×${it.height} px · tap to change" }
-                    ?: "None. Tap to pick one (a manga page works best)",
+                title = stringResource(R.string.engine_test_image),
+                subtitle = input?.let { (if (inputIsSample) stringResource(R.string.engine_sample_page) + " · " else "") + stringResource(R.string.engine_image_size, it.width, it.height) }
+                    ?: stringResource(R.string.engine_no_image),
                 icon = Icons.Outlined.Image,
                 onClick = { if (!busy) picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
             )
 
             Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { PreferenceHeader("Options") }
-                TextButton(enabled = loaded && !busy, onClick = { scope.launch { resetFromSettings() } }) { Text("Reset to my settings") }
+                Column(Modifier.weight(1f)) { PreferenceHeader(stringResource(R.string.engine_options)) }
+                TextButton(enabled = loaded && !busy, onClick = { scope.launch { resetFromSettings() } }) { Text(stringResource(R.string.engine_reset)) }
             }
             ListPreference(
-                title = "Processor",
+                title = stringResource(R.string.setting_processor),
                 value = processor,
                 entries = processorChoices.map { it to it.label },
                 icon = Icons.Outlined.DeveloperBoard,
                 subtitle = processor.label,
             ) { processor = it }
             ListPreference(
-                title = "Model",
+                title = stringResource(R.string.setting_model),
                 value = model,
                 entries = UpscaleModel.entries.map { it to it.label },
                 icon = Icons.Outlined.AutoAwesome,
-                subtitle = "${model.label} — ${model.description}",
+                subtitle = "${model.label} — ${stringResource(model.descriptionRes)}",
             ) {
                 model = it
                 scale = it.effectiveScale(scale)
                 noise = it.defaultNoise
             }
             ListPreference(
-                title = "Scale",
+                title = stringResource(R.string.setting_scale),
                 value = config.effectiveScale,
                 entries = model.scales.map { it to "${it}x" },
                 icon = Icons.Outlined.ZoomIn,
             ) { scale = it }
             if (model.noiseLevels.isNotEmpty()) {
                 ListPreference(
-                    title = "Denoise",
+                    title = stringResource(R.string.setting_denoise),
                     value = config.effectiveNoise,
-                    entries = model.noiseLevels,
+                    entries = model.noiseLevels.map { (v, label) -> v to stringResource(label) },
                     icon = Icons.Outlined.BlurOn,
                 ) { noise = it }
             }
             ListPreference(
-                title = "Precision",
+                title = stringResource(R.string.setting_precision),
                 value = precision,
                 entries = precisionLabels,
                 icon = Icons.Outlined.Memory,
                 subtitle = (precisionLabels.firstOrNull { it.first == precision }?.second ?: "FP16") +
-                    if (ncnnOptionsApply) "" else " (GPU / CPU only; the NPU models are FP16)",
+                    if (ncnnOptionsApply) "" else " " + stringResource(R.string.engine_precision_npu_note),
             ) { precision = it }
             SliderPreference(
-                title = "Tile size",
+                title = stringResource(R.string.setting_tile_size),
                 value = tileSize,
                 range = 64..512,
                 step = 32,
                 icon = Icons.Outlined.GridOn,
-                format = { "$it px" + if (ncnnOptionsApply) "" else " (GPU / CPU only; the NPU uses 256 px tiles)" },
+                format = { res.getString(R.string.value_px, it) + if (ncnnOptionsApply) "" else " " + res.getString(R.string.engine_tile_npu_note) },
             ) { tileSize = it }
             if (wantsNpu && npuModel == null) {
                 TextPreference(
-                    title = "No NPU model for this combination",
-                    subtitle = "${NpuModels.SUPPORTED_DESCRIPTION}. This run will use the GPU.",
+                    title = stringResource(R.string.engine_no_npu_model),
+                    subtitle = stringResource(NpuModels.SUPPORTED_DESCRIPTION) + ". " + stringResource(R.string.engine_uses_gpu),
                     icon = Icons.Outlined.Warning,
                 )
             }
@@ -454,13 +461,13 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 ) {
                     Icon(Icons.Outlined.AutoAwesome, null)
                     Spacer(Modifier.width(8.dp))
-                    Text("Upscale")
+                    Text(stringResource(R.string.action_upscale))
                 }
                 if (busy) {
                     OutlinedButton(onClick = {
                         cancelCompare = true
                         UpscaleEngine.abort()
-                    }) { Text("Cancel") }
+                    }) { Text(stringResource(R.string.action_cancel)) }
                 }
                 if (!busy && backend != null && backend != ProcessingBackend.CPU) {
                     OutlinedButton(
@@ -474,17 +481,17 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                                 repo.setPrecision(precision)
                                 repo.setTileSize(tileSize)
                                 repo.setBackend(backend)
-                                snackbar.showSnackbar("Saved as your upscaling settings")
+                                snackbar.showSnackbar(res.getString(R.string.engine_saved_as_settings))
                             }
                         },
-                    ) { Text("Use as settings") }
+                    ) { Text(stringResource(R.string.engine_use_as_settings)) }
                 }
             }
 
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) {
                     if (engine.preparingNpu) {
-                        Text("Preparing the ${engine.backendLabel} model (first use, can take a minute)…", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+                        Text(stringResource(R.string.queue_preparing_npu, engine.backendLabel(context)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {
                         LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
@@ -497,12 +504,12 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                             selected = !showOutput,
                             onClick = { showOutput = false },
                             shape = SegmentedButtonDefaults.itemShape(0, 2),
-                        ) { Text("Original") }
+                        ) { Text(stringResource(R.string.compare_original)) }
                         SegmentedButton(
                             selected = showOutput,
                             onClick = { showOutput = true },
                             shape = SegmentedButtonDefaults.itemShape(1, 2),
-                        ) { Text("Upscaled") }
+                        ) { Text(stringResource(R.string.compare_upscaled)) }
                     }
                 }
                 val shown = if (showOutput) output ?: input else input
@@ -520,8 +527,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                         onClick = {
                             saving = true
                             scope.launch {
-                                val message = runCatching { "Saved to " + saveToPictures(context, out, outputName) }
-                                    .getOrElse { "Could not save: ${it.message ?: it.javaClass.simpleName}" }
+                                val message = runCatching { res.getString(R.string.engine_saved_to, saveToPictures(context, out, outputName)) }
+                                    .getOrElse { res.getString(R.string.engine_save_failed, it.message ?: it.javaClass.simpleName) }
                                 saving = false
                                 snackbar.showSnackbar(message)
                             }
@@ -530,7 +537,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                     ) {
                         Icon(Icons.Outlined.Download, null)
                         Spacer(Modifier.width(8.dp))
-                        Text(if (saving) "Saving…" else "Save upscaled image (${out.width}×${out.height} PNG)")
+                        Text(if (saving) stringResource(R.string.engine_saving) else stringResource(R.string.engine_save_image, out.width, out.height))
                     }
                 }
             }
@@ -542,16 +549,15 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
             ) {
                 Icon(Icons.Outlined.GridView, null)
                 Spacer(Modifier.width(8.dp))
-                Text("Compare all models")
+                Text(stringResource(R.string.engine_compare_all))
             }
             compareStatus?.let {
                 Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
             }
             if (comparison.isNotEmpty()) {
-                PreferenceHeader("Model comparison")
+                PreferenceHeader(stringResource(R.string.engine_comparison))
                 Text(
-                    "Center ${comparison.first().bitmap?.let { "${it.width}×${it.height}" } ?: ""} px of the image, with the processor, " +
-                        "scale and precision above. Pinch or drag any picture: all move together. Double-tap to reset.",
+                    stringResource(R.string.engine_comparison_text, comparison.first().bitmap?.let { "${it.width}×${it.height}" } ?: ""),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(horizontal = 16.dp),
@@ -561,8 +567,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
 
             if (runs.isNotEmpty()) {
                 Row(Modifier.fillMaxWidth().padding(top = 8.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { PreferenceHeader("Runs") }
-                    TextButton(onClick = { runs.clear() }) { Text("Clear") }
+                    Column(Modifier.weight(1f)) { PreferenceHeader(stringResource(R.string.engine_runs)) }
+                    TextButton(onClick = { runs.clear() }) { Text(stringResource(R.string.action_clear)) }
                 }
                 runs.forEach { r ->
                     TextPreference(
@@ -634,7 +640,7 @@ private fun SyncedCompareGrid(cells: List<ModelResult>, modifier: Modifier = Mod
                                     },
                                 )
                             } else {
-                                Icon(Icons.Outlined.Warning, "Failed", tint = MaterialTheme.colorScheme.error)
+                                Icon(Icons.Outlined.Warning, stringResource(R.string.status_failed), tint = MaterialTheme.colorScheme.error)
                             }
                         }
                         Text(cell.title, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))

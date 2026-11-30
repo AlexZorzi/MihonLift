@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.data
 
+import com.owlynights.mihonlift.R
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -120,13 +121,17 @@ data class AppSettings(
             return digest.take(6).joinToString("") { "%02x".format(it) }
         }
 
-    val configSummary: String
-        get() {
-            val cfg = engineConfig
-            val noiseLabel = cfg.model.noiseLevels.firstOrNull { it.first == cfg.effectiveNoise }?.second
-            return listOfNotNull(cfg.model.label, "${cfg.effectiveScale}x", noiseLabel, colorModel?.let { "color: ${it.label}" })
-                .joinToString(" · ")
-        }
+    /** "Real-CUGAN SE · 2x · Conservative", in the app's language. */
+    fun configSummary(context: Context): String {
+        val cfg = engineConfig
+        val noiseLabel = cfg.model.noiseLabelRes(cfg.effectiveNoise)?.let { context.getString(it) }
+        return listOfNotNull(
+            cfg.model.label,
+            "${cfg.effectiveScale}x",
+            noiseLabel,
+            colorModel?.let { context.getString(R.string.summary_color_model, it.label) },
+        ).joinToString(" · ")
+    }
 
     fun isExcluded(source: String, mangaKey: String): Boolean = source in excludedSources || mangaKey in excludedManga
 

@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.components
 
+import com.owlynights.mihonlift.R
+import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -146,7 +148,7 @@ fun <T> ListPreference(
                     }
                 }
             },
-            confirmButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            confirmButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -183,9 +185,9 @@ fun SliderPreference(
                 TextButton(onClick = {
                     onChange(snap(v, range, step))
                     open = false
-                }) { Text("OK") }
+                }) { Text(stringResource(R.string.action_ok)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text("Cancel") } },
+            dismissButton = { TextButton(onClick = { open = false }) { Text(stringResource(R.string.action_cancel)) } },
         )
     }
 }
@@ -245,36 +247,39 @@ fun ChapterEntity.displayStatus(currentHash: String): DisplayStatus = when (stat
     ChapterStatus.RESTORED -> DisplayStatus.RESTORED
 }
 
-fun DisplayStatus.label(): String = when (this) {
-    DisplayStatus.NEW -> "Not upscaled"
-    DisplayStatus.QUEUED -> "Queued"
-    DisplayStatus.RUNNING -> "Upscaling"
-    DisplayStatus.DONE -> "Upscaled"
-    DisplayStatus.OUTDATED -> "Upscaled with older settings"
-    DisplayStatus.SKIPPED -> "Skipped"
-    DisplayStatus.FAILED -> "Failed"
-    DisplayStatus.GONE -> "Deleted"
-    DisplayStatus.RESTORED -> "Originals restored"
-}
+@Composable
+fun DisplayStatus.label(): String = stringResource(
+    when (this) {
+        DisplayStatus.NEW -> R.string.status_not_upscaled
+        DisplayStatus.QUEUED -> R.string.status_queued
+        DisplayStatus.RUNNING -> R.string.status_upscaling
+        DisplayStatus.DONE -> R.string.status_upscaled
+        DisplayStatus.OUTDATED -> R.string.status_outdated
+        DisplayStatus.SKIPPED -> R.string.status_skipped
+        DisplayStatus.FAILED -> R.string.status_failed
+        DisplayStatus.GONE -> R.string.status_deleted
+        DisplayStatus.RESTORED -> R.string.status_restored
+    },
+)
 
 @Composable
 fun ChapterStatusIcon(status: DisplayStatus, progress: Float?, modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
     Box(modifier.size(24.dp), contentAlignment = Alignment.Center) {
         when (status) {
-            DisplayStatus.NEW -> Icon(Icons.Outlined.ArrowCircleUp, "Not upscaled", tint = cs.onSurfaceVariant)
+            DisplayStatus.NEW -> Icon(Icons.Outlined.ArrowCircleUp, stringResource(R.string.status_not_upscaled), tint = cs.onSurfaceVariant)
             DisplayStatus.QUEUED -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = cs.onSurfaceVariant)
             DisplayStatus.RUNNING -> if (progress != null) {
                 CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, trackColor = cs.surfaceVariant)
             } else {
                 CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             }
-            DisplayStatus.DONE -> Icon(Icons.Filled.CheckCircle, "Upscaled", tint = cs.tertiary)
-            DisplayStatus.OUTDATED -> Icon(Icons.Outlined.Update, "Outdated", tint = cs.primary)
-            DisplayStatus.SKIPPED -> Icon(Icons.Outlined.RemoveCircleOutline, "Skipped", tint = cs.onSurfaceVariant)
-            DisplayStatus.FAILED -> Icon(Icons.Outlined.ErrorOutline, "Failed", tint = cs.error)
-            DisplayStatus.GONE -> Icon(Icons.Outlined.Block, "Deleted", tint = cs.onSurfaceVariant)
-            DisplayStatus.RESTORED -> Icon(Icons.Outlined.History, "Restored", tint = cs.onSurfaceVariant)
+            DisplayStatus.DONE -> Icon(Icons.Filled.CheckCircle, stringResource(R.string.status_upscaled), tint = cs.tertiary)
+            DisplayStatus.OUTDATED -> Icon(Icons.Outlined.Update, stringResource(R.string.status_outdated), tint = cs.primary)
+            DisplayStatus.SKIPPED -> Icon(Icons.Outlined.RemoveCircleOutline, stringResource(R.string.status_skipped), tint = cs.onSurfaceVariant)
+            DisplayStatus.FAILED -> Icon(Icons.Outlined.ErrorOutline, stringResource(R.string.status_failed), tint = cs.error)
+            DisplayStatus.GONE -> Icon(Icons.Outlined.Block, stringResource(R.string.status_deleted), tint = cs.onSurfaceVariant)
+            DisplayStatus.RESTORED -> Icon(Icons.Outlined.History, stringResource(R.string.status_restored), tint = cs.onSurfaceVariant)
         }
     }
 }
