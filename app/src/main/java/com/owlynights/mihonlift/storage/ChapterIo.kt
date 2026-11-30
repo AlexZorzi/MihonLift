@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Log
 import com.owlynights.mihonlift.data.AppSettings
 import com.owlynights.mihonlift.data.ChapterEntity
+import com.owlynights.mihonlift.data.ChapterStatus
 import com.owlynights.mihonlift.data.ChapterType
 import com.owlynights.mihonlift.data.PageDao
 import com.owlynights.mihonlift.data.PageEntity
@@ -818,7 +819,15 @@ class ChapterIo(
     }
 
     /** [configHash]: the settings the chapter is being upscaled with (folder pages done with older ones count as pending). */
-    suspend fun openPreview(ch: ChapterEntity, configHash: String? = null): Preview? = when (ch.type) {
+    suspend fun openPreview(ch: ChapterEntity, configHash: String? = null): Preview? {
+        // Never upscaled, or its originals restored: the live pages ARE the originals, so there is
+        // no upscaled version to show.
+        val notUpscaled = ch.status == ChapterStatus.NEW || ch.status == ChapterStatus.RESTORED
+        val preview = openPreviewFiles(ch, configHash) ?: return null
+        return if (!notUpscaled) preview else Preview(preview.pages, { preview.original(it) }, { null }, { true }, { preview.close() })
+    }
+
+    private suspend fun openPreviewFiles(ch: ChapterEntity, configHash: String?): Preview? = when (ch.type) {
         ChapterType.FOLDER -> {
             val rows = pageDao.forChapter(ch.relPath).associateBy { it.origName }
             val live = listPages(ch.documentId)

@@ -243,7 +243,7 @@
     <string name="compare_not_available">not available</string>
     <string name="compare_pending_short">not upscaled yet</string>
     <string name="compare_pending_title">Not upscaled yet</string>
-    <string name="compare_pending_text">This page is still in the queue. Tap to see the original.</string>
+    <string name="compare_pending_text">This page hasn\'t been upscaled yet. Tap to see the original.</string>
     <string name="logs_saved">Log saved</string>
     <string name="logs_save_failed">Could not save the log</string>
     <string name="logs_share">Share log</string>

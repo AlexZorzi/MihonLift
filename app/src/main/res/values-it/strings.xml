@@ -240,7 +240,7 @@
     <string name="compare_not_available">non disponibile</string>
     <string name="compare_pending_short">non ancora migliorata</string>
     <string name="compare_pending_title">Non ancora migliorata</string>
-    <string name="compare_pending_text">Questa pagina è ancora in coda. Tocca per vedere l\'originale.</string>
+    <string name="compare_pending_text">Questa pagina non è ancora stata migliorata. Tocca per vedere l\'originale.</string>
     <string name="logs_saved">Log salvato</string>
     <string name="logs_save_failed">Impossibile salvare il log</string>
     <string name="logs_share">Condividi log</string>

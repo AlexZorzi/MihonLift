@@ -240,7 +240,7 @@
     <string name="compare_not_available">nicht verfügbar</string>
     <string name="compare_pending_short">noch nicht hochskaliert</string>
     <string name="compare_pending_title">Noch nicht hochskaliert</string>
-    <string name="compare_pending_text">Diese Seite ist noch in der Warteschlange. Tippe, um das Original zu sehen.</string>
+    <string name="compare_pending_text">Diese Seite ist noch nicht hochskaliert. Tippe, um das Original zu sehen.</string>
     <string name="logs_saved">Log gespeichert</string>
     <string name="logs_save_failed">Log konnte nicht gespeichert werden</string>
     <string name="logs_share">Log teilen</string>
