@@ -13,6 +13,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Settings
@@ -45,6 +46,7 @@ fun MoreScreen(
     onStorage: () -> Unit,
     onEngine: () -> Unit,
     onAbout: () -> Unit,
+    onLogs: () -> Unit,
     onQueue: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -74,6 +76,7 @@ fun MoreScreen(
         TextPreference("Settings", icon = Icons.Outlined.Settings, onClick = onSettings)
         TextPreference("Engine test", subtitle = "Upscale a single picture to check speed and quality", icon = Icons.Outlined.Memory, onClick = onEngine)
         com.owlynights.mihonlift.ui.update.UpdatePreference()
+        TextPreference("Logs and bug reports", subtitle = "Export the app log or report a problem on GitHub", icon = Icons.Outlined.BugReport, onClick = onLogs)
         TextPreference("About", icon = Icons.Outlined.Info, onClick = onAbout)
     }
 }

@@ -52,6 +52,7 @@ object Routes {
     const val STORAGE = "storage"
     const val ENGINE = "engine"
     const val ABOUT = "about"
+    const val LOGS = "logs"
 
     fun manga(source: String, manga: String) = "manga/${Uri.encode(source)}/${Uri.encode(manga)}"
     fun compare(relPath: String) = "compare/${Uri.encode(relPath)}"
@@ -91,6 +92,7 @@ fun AppNavigation(container: AppContainer) {
         composable(Routes.STORAGE) { StorageScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.ENGINE) { EngineTestScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.ABOUT) { AboutScreen(onBack = { nav.popBackStack() }) }
+        composable(Routes.LOGS) { com.owlynights.mihonlift.ui.logs.LogsScreen(container, onBack = { nav.popBackStack() }) }
     }
 }
 
@@ -131,6 +133,7 @@ private fun Home(container: AppContainer, nav: NavHostController) {
                 onStorage = { nav.navigate(Routes.STORAGE) },
                 onEngine = { nav.navigate(Routes.ENGINE) },
                 onAbout = { nav.navigate(Routes.ABOUT) },
+                onLogs = { nav.navigate(Routes.LOGS) },
                 onQueue = { tab = Tab.QUEUE.ordinal },
             )
         }

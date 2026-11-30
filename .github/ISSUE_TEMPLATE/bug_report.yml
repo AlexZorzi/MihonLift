@@ -1,0 +1,51 @@
+name: Bug report
+description: Something in MihonLift doesn't work as it should
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+        MihonLift is an unofficial app: please report MihonLift problems here, not to the Mihon team.
+        The easiest way to open this form is **MihonLift › More › Logs and bug reports › Report on GitHub**, which fills in your device details.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What went wrong, and on which screen.
+      placeholder: "Example: the queue stops at page 3 of a CBZ chapter with \"Upscaling failed\"."
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Tap …
+        3. See …
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect instead?
+  - type: textarea
+    id: device
+    attributes:
+      label: Device and app
+      description: Filled in by the app's "Report on GitHub" button. Otherwise copy it from More › Logs and bug reports.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: |
+        In MihonLift: More › Logs and bug reports › Share log (or ⋮ › Save to file), then drag the .txt file here.
+        Logs can include manga and chapter names: remove anything you don't want to post.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else?
+      description: Screenshots, the model and scale you use, the source, etc.
