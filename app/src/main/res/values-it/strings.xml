@@ -273,6 +273,7 @@
     <string name="update_downloading_short">Download di %1$s…</string>
     <string name="update_ready_short">La versione %1$s è pronta da installare</string>
     <string name="update_current_version">Hai la versione %1$s</string>
+    <string name="update_commit_build">Build di sviluppo %1$s: nessun controllo degli aggiornamenti. Le nuove versioni sono su GitHub.</string>
     <string name="update_title_available">Aggiornamento disponibile</string>
     <string name="update_title_up_to_date">Aggiornata</string>
     <string name="update_title_failed">Aggiornamento</string>

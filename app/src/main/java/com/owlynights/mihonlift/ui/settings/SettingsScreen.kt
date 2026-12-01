@@ -330,7 +330,7 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 checked = s.analyticsEnabled,
                 icon = Icons.Outlined.Insights,
             ) { scope.launch { repo.setAnalyticsEnabled(it) } }
-            SwitchPreference(
+            if (!com.owlynights.mihonlift.BuildConfig.COMMIT_BUILD) SwitchPreference(
                 title = stringResource(R.string.setting_updates),
                 subtitle = stringResource(R.string.setting_updates_summary),
                 checked = s.checkForUpdates,

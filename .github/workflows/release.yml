@@ -1,13 +1,18 @@
-# Builds the signed release APK when a GitHub release is published, and attaches it to the release.
-# How the proprietary NPU files get into the build: docs/NPU_SDKS.md.
+# Builds the signed APK:
+#   - when a GitHub release is published: version from the tag, attached to the release;
+#   - on every push to main: a commit build, versioned by the short commit (e.g. 1a2b3c4), kept as a
+#     workflow artifact for 14 days. Commit builds never check for updates.
+# The proprietary NPU files come from an encrypted archive (scripts/npu-sdks.sh, scripts/npu-sdks.sha256).
 #
 # Repository secrets (Settings > Secrets and variables > Actions):
 #   KEYSTORE_BASE64     base64 of the release keystore
 #   KEYSTORE_PASSWORD   its password (store and key)
 #   NPU_SDKS_PASSWORD   password of the NPU archive: opens the copyparty share and decrypts it
-name: Release build
+name: Build APK
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -19,9 +24,10 @@ on:
 permissions:
   contents: write
 
+# Releases queue up; a newer push to main replaces a commit build that is still running.
 concurrency:
-  group: release-build
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'push' && 'commit-build' || 'release-build' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:
@@ -29,13 +35,24 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # the version code counts the commits
 
-      - name: Version from the tag
+      - name: Version
         id: version
         env:
           TAG: ${{ github.event.release.tag_name }}
           INPUT: ${{ github.event.inputs.version }}
         run: |
+          # 1000 + the number of commits: grows with every commit, for releases and commit builds alike,
+          # so any newer build installs over an older one (and stays above the 0.2.x test builds).
+          echo "code=$((1000 + $(git rev-list --count HEAD)))" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            sha="$(git rev-parse --short=7 HEAD)"
+            echo "version=$sha" >> "$GITHUB_OUTPUT"
+            echo "gradle=-PcommitSha=$sha" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           v="${INPUT:-$TAG}"
           v="${v#v}"
           if ! [[ "$v" =~ ^[0-9]{1,2}\.[0-9]{1,2}\.[0-9]{1,2}$ ]]; then
@@ -43,6 +60,7 @@ jobs:
             exit 1
           fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "gradle=-PreleaseVersion=$v" >> "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v5
         with:
@@ -84,8 +102,9 @@ jobs:
 
       - name: Build
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: bash ./gradlew --no-configuration-cache :app:assembleRelease -PreleaseVersion="$VERSION"
+          GRADLE_VERSION_ARG: ${{ steps.version.outputs.gradle }}
+          VERSION_CODE: ${{ steps.version.outputs.code }}
+        run: bash ./gradlew --no-configuration-cache :app:assembleRelease "$GRADLE_VERSION_ARG" -PciVersionCode="$VERSION_CODE"
 
       - name: Check the APK
         id: apk
@@ -116,14 +135,16 @@ jobs:
           APK: ${{ steps.apk.outputs.file }}
         run: gh release upload "$TAG" "$APK" "$APK.sha256" --clobber
 
-      - name: Keep as an artifact (manual runs, or to inspect a failed check)
-        if: github.event_name == 'workflow_dispatch' || (failure() && steps.apk.outputs.file != '')
+      - name: Keep as an artifact (commit builds, manual runs, or to inspect a failed check)
+        if: github.event_name != 'release' || (failure() && steps.apk.outputs.file != '')
         uses: actions/upload-artifact@v4
         with:
           name: ${{ steps.apk.outputs.file }}
           path: |
             ${{ steps.apk.outputs.file }}
             ${{ steps.apk.outputs.file }}.sha256
+          retention-days: ${{ github.event_name == 'push' && 14 || 90 }}
+          compression-level: 0 # an APK is already compressed
 
       - name: Remove the key and the NPU files from the runner
         if: always()

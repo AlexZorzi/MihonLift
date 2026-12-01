@@ -44,10 +44,13 @@ class UpdateWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val NAME = "update-check"
         private const val KEY_NOTIFIED = "notified_version"
 
-        /** Debug builds never check by themselves: their key differs, so they can't install releases. */
+        /**
+         * Debug builds never check by themselves: their key differs, so they can't install releases.
+         * Commit builds never check at all: they are newer than the latest release.
+         */
         fun schedule(context: Context, enabled: Boolean) {
             val wm = WorkManager.getInstance(context)
-            if (!enabled || BuildConfig.DEBUG) {
+            if (!enabled || BuildConfig.DEBUG || BuildConfig.COMMIT_BUILD) {
                 wm.cancelUniqueWork(NAME)
                 return
             }

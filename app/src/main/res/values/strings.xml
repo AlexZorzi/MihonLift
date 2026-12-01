@@ -276,6 +276,7 @@
     <string name="update_downloading_short">Downloading %1$s…</string>
     <string name="update_ready_short">Version %1$s is ready to install</string>
     <string name="update_current_version">You have version %1$s</string>
+    <string name="update_commit_build">Development build %1$s: no update checks. New versions are on GitHub.</string>
     <string name="update_title_available">Update available</string>
     <string name="update_title_up_to_date">Up to date</string>
     <string name="update_title_failed">Update</string>

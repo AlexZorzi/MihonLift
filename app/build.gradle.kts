@@ -57,6 +57,15 @@ fun versionCodeOf(v: String): Int {
     return (major * 10000 + minor * 100 + patch).coerceAtLeast(1)
 }
 
+// Commit builds from CI: -PcommitSha=abc1234. Their version name is the short commit, and they never
+// check for updates (BuildConfig.COMMIT_BUILD).
+val commitSha: String? = providers.gradleProperty("commitSha").orNull?.takeIf { it.isNotBlank() }
+// CI passes -PciVersionCode (1000 + the number of commits) for releases and commit builds alike, so
+// every CI build installs as an update over any older one, whichever kind it is.
+val ciVersionCode: Int? = providers.gradleProperty("ciVersionCode").orNull?.let {
+    it.toIntOrNull() ?: error("Bad ciVersionCode '$it'")
+}
+
 // Release signing: keystore.properties (git-ignored) in the project, else the one next to the
 // keystore in ~/.android/keystores. Keys: storeFile, storePassword, keyAlias, keyPassword.
 // Without either, release builds are unsigned.
@@ -91,8 +100,9 @@ android {
         applicationId = "com.owlynights.mihonlift"
         minSdk = 29
         targetSdk = 37
-        versionCode = releaseVersion?.let(::versionCodeOf) ?: 1
-        versionName = releaseVersion ?: "0.1.0"
+        versionCode = ciVersionCode ?: releaseVersion?.let(::versionCodeOf) ?: 1
+        versionName = commitSha ?: releaseVersion ?: "0.1.0"
+        buildConfigField("boolean", "COMMIT_BUILD", (commitSha != null).toString())
         // "en" first: the language of res/values (res/resources.properties).
         buildConfigField("String[]", "LANGUAGES", (listOf("en") + appLanguages).joinToString(",", "{", "}") { "\"$it\"" })
 

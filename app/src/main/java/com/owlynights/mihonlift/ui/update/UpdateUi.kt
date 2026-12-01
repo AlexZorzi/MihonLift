@@ -34,6 +34,15 @@ import com.owlynights.mihonlift.update.Updates
 /** "Check for updates" row; the dialog follows [Updates.state] (check, download, install). */
 @Composable
 fun UpdatePreference() {
+    // Commit builds (CI artifacts) don't check for updates: just say which commit this is.
+    if (com.owlynights.mihonlift.BuildConfig.COMMIT_BUILD) {
+        TextPreference(
+            stringResource(R.string.setting_updates),
+            subtitle = stringResource(R.string.update_commit_build, Updates.currentVersion),
+            icon = Icons.Outlined.SystemUpdate,
+        )
+        return
+    }
     val state by Updates.state.collectAsStateWithLifecycle()
     var open by remember { mutableStateOf(false) }
     val subtitle = when (val s = state) {

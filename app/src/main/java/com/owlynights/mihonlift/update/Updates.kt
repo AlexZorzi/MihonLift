@@ -110,6 +110,7 @@ object Updates {
 
     /** Latest release when it is newer than this app; throws on network / server errors. */
     suspend fun fetchNewer(): AppRelease? = withContext(Dispatchers.IO) {
+        if (BuildConfig.COMMIT_BUILD) return@withContext null
         val conn = (URL(Links.LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15_000
             readTimeout = 20_000
