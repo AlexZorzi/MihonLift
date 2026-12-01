@@ -35,6 +35,9 @@ enum class ChapterStatus {
 
     /** Originals were restored by the user; auto-upscale ignores it. */
     RESTORED,
+
+    /** Removed from the queue before it was upscaled; auto-upscale ignores it, Upscale still works. */
+    EXCLUDED,
 }
 
 @Entity(

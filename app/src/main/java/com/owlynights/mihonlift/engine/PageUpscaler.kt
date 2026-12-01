@@ -2,13 +2,11 @@ package com.owlynights.mihonlift.engine
 
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.util.Log
 import com.owlynights.mihonlift.data.AppSettings
 import com.owlynights.mihonlift.storage.ImageFiles
 import com.owlynights.mihonlift.storage.OutputFormat
 import java.io.File
-import java.nio.ByteBuffer
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -61,15 +59,16 @@ class PageUpscaler(private val context: Context) {
         var srcH = 0
         var fmt = format
         val decoded: Bitmap = try {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { decoder, info, _ ->
-                srcW = info.size.width
-                srcH = info.size.height
+            // Android's decoder, or Mihon's when Android's can't read the page (see PageDecoder).
+            PageDecoder.decode(bytes) { info ->
+                srcW = info.width
+                srcH = info.height
                 if (settings.skipIfWidthAtLeast in 1..srcW) {
                     throw SkipDecode("Already ${srcW}px wide")
                 }
                 val procW = processedWidth(srcW, settings)
                 val procH = (srcH.toLong() * procW / srcW).toInt()
-                if (info.isAnimated) throw SkipDecode("Animated image kept as is")
+                if (info.animated) throw SkipDecode("Animated image kept as is")
                 val outW = procW * scale
                 val outH = procH * scale
                 // Taller than WebP can store: write JPEG instead of shrinking it back down.
@@ -94,8 +93,7 @@ class PageUpscaler(private val context: Context) {
                 if (need > memoryBudgetBytes) {
                     throw SkipDecode("Too large (${srcW}x$srcH)")
                 }
-                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                decoder.setUnpremultipliedRequired(false)
+                Int.MAX_VALUE
             }
         } catch (e: SkipDecode) {
             return PageResult.Skipped(e.reason)

@@ -1,9 +1,9 @@
 package com.owlynights.mihonlift.ui.compare
 
+import com.owlynights.mihonlift.engine.PageDecoder
 import com.owlynights.mihonlift.R
 import androidx.compose.ui.res.stringResource
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.rememberTransformableState
@@ -55,7 +55,6 @@ import com.owlynights.mihonlift.ui.components.formatBytes
 import com.owlynights.mihonlift.ui.manga.splitChapterName
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import java.nio.ByteBuffer
 
 private data class Loaded(val bitmap: Bitmap?, val width: Int, val height: Int, val bytes: Int)
 
@@ -65,13 +64,11 @@ private fun decodeForDisplay(bytes: ByteArray?, maxWidth: Int = 2400): Loaded {
     var w = 0
     var h = 0
     val bmp = runCatching {
-        ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
-            w = info.size.width
-            h = info.size.height
-            if (w > maxWidth) d.setTargetSize(maxWidth, (h.toLong() * maxWidth / w).toInt().coerceAtLeast(1))
-            // Tall webtoon strips: keep the bitmap within what a Canvas can draw.
-            val th = if (w > maxWidth) h.toLong() * maxWidth / w else h.toLong()
-            if (th > 8000) d.setTargetSize((w.toLong() * 8000 / h).toInt().coerceAtLeast(1), 8000)
+        PageDecoder.decode(bytes) { info ->
+            w = info.width
+            h = info.height
+            // Tall webtoon strips: also keep the bitmap within what a Canvas can draw (8000 px tall).
+            minOf(maxWidth.toLong(), w.toLong() * 8000 / h.coerceAtLeast(1)).toInt()
         }
     }.getOrNull()
     return Loaded(bmp, w, h, bytes.size)

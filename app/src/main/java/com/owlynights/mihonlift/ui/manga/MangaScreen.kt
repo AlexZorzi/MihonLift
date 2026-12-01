@@ -124,7 +124,7 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
     var editModel by remember { mutableStateOf(false) }
 
     val chapters = remember(chaptersRaw) { chaptersRaw.sortedWith { a, b -> ImageFiles.compareNatural(b.name, a.name) } }
-    val todo = chapters.filter { it.displayStatus() in setOf(DisplayStatus.NEW, DisplayStatus.FAILED, DisplayStatus.RESTORED) }
+    val todo = chapters.filter { it.displayStatus() in setOf(DisplayStatus.NEW, DisplayStatus.FAILED, DisplayStatus.RESTORED, DisplayStatus.EXCLUDED) }
     val selected = chapters.filter { it.relPath in selection }
     val selecting = selection.isNotEmpty()
     BackHandler(selecting) { selection = emptySet() }

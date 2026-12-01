@@ -822,7 +822,7 @@ class ChapterIo(
     suspend fun openPreview(ch: ChapterEntity, configHash: String? = null): Preview? {
         // Never upscaled, or its originals restored: the live pages ARE the originals, so there is
         // no upscaled version to show.
-        val notUpscaled = ch.status == ChapterStatus.NEW || ch.status == ChapterStatus.RESTORED
+        val notUpscaled = ch.status in setOf(ChapterStatus.NEW, ChapterStatus.RESTORED, ChapterStatus.EXCLUDED)
         val preview = openPreviewFiles(ch, configHash) ?: return null
         return if (!notUpscaled) preview else Preview(preview.pages, { preview.original(it) }, { null }, { true }, { preview.close() })
     }

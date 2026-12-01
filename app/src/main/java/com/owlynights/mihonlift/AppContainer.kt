@@ -266,19 +266,22 @@ class AppContainer(val context: Context) {
         n
     }
 
+    /** Takes chapters out of the queue. Ones not upscaled yet stay out: auto-upscale won't re-add them. */
     suspend fun dequeue(chapters: List<ChapterEntity>) = detached {
         for (c in chapters) {
             val fresh = db.chapters().get(c.relPath) ?: continue
             if (fresh.status != ChapterStatus.PENDING) continue
-            db.chapters().upsert(fresh.copy(status = if (fresh.configHash != null) ChapterStatus.DONE else ChapterStatus.NEW, queuedAt = 0))
+            db.chapters().upsert(fresh.copy(status = afterDequeue(fresh), queuedAt = 0))
         }
     }
 
     suspend fun clearQueue() = detached {
         for (c in db.chapters().getAll().filter { it.status == ChapterStatus.PENDING }) {
-            db.chapters().upsert(c.copy(status = if (c.configHash != null) ChapterStatus.DONE else ChapterStatus.NEW, queuedAt = 0))
+            db.chapters().upsert(c.copy(status = afterDequeue(c), queuedAt = 0))
         }
     }
+
+    private fun afterDequeue(c: ChapterEntity) = if (c.configHash != null) ChapterStatus.DONE else ChapterStatus.EXCLUDED
 
     data class RestoreSummary(val chapters: Int, val failed: Int, val firstError: String?)
 

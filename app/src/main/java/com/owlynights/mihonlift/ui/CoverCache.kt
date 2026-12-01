@@ -2,8 +2,8 @@ package com.owlynights.mihonlift.ui
 
 import android.content.Context
 import android.graphics.Bitmap
+import com.owlynights.mihonlift.engine.PageDecoder
 import android.graphics.BitmapFactory
-import android.graphics.ImageDecoder
 import android.util.Log
 import android.util.LruCache
 import androidx.compose.ui.graphics.ImageBitmap
@@ -21,7 +21,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.ByteBuffer
 
 /**
  * Library covers. Mihon keeps its covers in private storage, so the cover URL comes from Mihon's
@@ -108,14 +107,7 @@ class CoverCache(context: Context, private val container: AppContainer) {
         private const val USER_AGENT = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36"
 
         fun decodeThumb(bytes: ByteArray, targetWidth: Int): Bitmap? = runCatching {
-            ImageDecoder.decodeBitmap(ImageDecoder.createSource(ByteBuffer.wrap(bytes))) { d, info, _ ->
-                val w = info.size.width
-                if (w > targetWidth) {
-                    val h = (info.size.height.toLong() * targetWidth / w).toInt().coerceAtLeast(1)
-                    d.setTargetSize(targetWidth, h)
-                }
-                d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-            }
+            PageDecoder.decode(bytes) { targetWidth }
         }.onFailure { Log.w(TAG, "decode failed (${bytes.size} bytes)", it) }.getOrNull()
     }
 }

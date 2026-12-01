@@ -1,11 +1,11 @@
 package com.owlynights.mihonlift.ui.debug
 
+import com.owlynights.mihonlift.engine.PageDecoder
 import com.owlynights.mihonlift.R
 import androidx.compose.ui.res.stringResource
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -198,11 +198,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         if (input == null) {
             withContext(Dispatchers.IO) {
                 runCatching {
-                    context.assets.open(SAMPLE_ASSET).use { it.readBytes() }.let { bytes ->
-                        ImageDecoder.decodeBitmap(ImageDecoder.createSource(java.nio.ByteBuffer.wrap(bytes))) { d, _, _ ->
-                            d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                        }
-                    }
+                    PageDecoder.decode(context.assets.open(SAMPLE_ASSET).use { it.readBytes() })
                 }.getOrNull()
             }?.let {
                 input = it
@@ -233,9 +229,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
             inputIsSample = false
             input = withContext(Dispatchers.IO) {
                 runCatching {
-                    ImageDecoder.decodeBitmap(ImageDecoder.createSource(context.contentResolver, uri)) { d, _, _ ->
-                        d.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
-                    }
+                    // Same decoders as the upscaler, so a page from a chapter opens here too.
+                    PageDecoder.decode(checkNotNull(context.contentResolver.openInputStream(uri)).use { it.readBytes() })
                 }.onFailure { status = res.getString(R.string.engine_open_failed, it.message ?: "") }.getOrNull()
             }
         }

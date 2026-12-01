@@ -17,6 +17,7 @@
     <string name="status_failed">Failed</string>
     <string name="status_deleted">Deleted</string>
     <string name="status_restored">Originals restored</string>
+    <string name="status_excluded">Not upscaled · removed from queue</string>
     <string name="model_desc_realcugan_se">Best for manga and line art (MIT)</string>
     <string name="model_desc_realcugan_pro">Newer Real-CUGAN: cleaner lines, less ringing (MIT)</string>
     <string name="model_desc_span">Very fast, removes JPEG artifacts; trained on photos (CC BY 4.0)</string>

@@ -233,7 +233,7 @@ fun BadgeGroup(content: @Composable () -> Unit) {
     }
 }
 
-enum class DisplayStatus { NEW, QUEUED, RUNNING, DONE, SKIPPED, FAILED, GONE, RESTORED }
+enum class DisplayStatus { NEW, QUEUED, RUNNING, DONE, SKIPPED, FAILED, GONE, RESTORED, EXCLUDED }
 
 /**
  * An upscaled chapter stays upscaled when settings or a manga's model change later: new settings
@@ -248,6 +248,7 @@ fun ChapterEntity.displayStatus(): DisplayStatus = when (status) {
     ChapterStatus.FAILED -> DisplayStatus.FAILED
     ChapterStatus.GONE -> DisplayStatus.GONE
     ChapterStatus.RESTORED -> DisplayStatus.RESTORED
+    ChapterStatus.EXCLUDED -> DisplayStatus.EXCLUDED
 }
 
 @Composable
@@ -261,6 +262,7 @@ fun DisplayStatus.label(): String = stringResource(
         DisplayStatus.FAILED -> R.string.status_failed
         DisplayStatus.GONE -> R.string.status_deleted
         DisplayStatus.RESTORED -> R.string.status_restored
+        DisplayStatus.EXCLUDED -> R.string.status_excluded
     },
 )
 
@@ -270,6 +272,7 @@ fun ChapterStatusIcon(status: DisplayStatus, progress: Float?, modifier: Modifie
     Box(modifier.size(24.dp), contentAlignment = Alignment.Center) {
         when (status) {
             DisplayStatus.NEW -> Icon(Icons.Outlined.ArrowCircleUp, stringResource(R.string.status_not_upscaled), tint = cs.onSurfaceVariant)
+            DisplayStatus.EXCLUDED -> Icon(Icons.Outlined.ArrowCircleUp, stringResource(R.string.status_excluded), tint = cs.onSurfaceVariant.copy(alpha = 0.5f))
             DisplayStatus.QUEUED -> CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = cs.onSurfaceVariant)
             DisplayStatus.RUNNING -> if (progress != null) {
                 CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(20.dp), strokeWidth = 2.dp, trackColor = cs.surfaceVariant)

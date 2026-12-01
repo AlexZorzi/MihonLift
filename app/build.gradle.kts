@@ -219,6 +219,7 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.imagedecoder)
     // NPU runtimes (arm64). Qualcomm HTP via QNN; MediaTek (NeuroPilot) and Google Tensor via LiteRT.
     // The LiteRT vendor runtimes must match the litert version.
     // Native libraries only (dlopen from C++); runtimeOnly keeps their Kotlin APIs off the compile classpath.
