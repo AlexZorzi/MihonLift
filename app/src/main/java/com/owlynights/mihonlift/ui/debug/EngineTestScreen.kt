@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.debug
 
+import com.owlynights.mihonlift.ui.components.formatBytes
+import com.owlynights.mihonlift.engine.ModelStore
 import com.owlynights.mihonlift.engine.PageDecoder
 import com.owlynights.mihonlift.R
 import androidx.compose.ui.res.stringResource
@@ -169,6 +171,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var percent by remember { mutableIntStateOf(0) }
+    val modelDownload by ModelStore.download.collectAsStateWithLifecycle()
     var showOutput by remember { mutableStateOf(true) }
     val runs = remember { mutableStateListOf<TestRun>() }
 
@@ -280,7 +283,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
             for ((i, m) in models.withIndex()) {
                 if (cancelCompare) break
                 // Each model at the closest scale it has; the chosen denoise only means something for the chosen model.
-                val cfg = base.copy(model = m, scale = m.effectiveScale(base.scale), noise = if (m == base.model) base.noise else m.defaultNoise)
+                val cfg = base.copy(model = m, scale = m.effectiveScale(base.scale), noise = if (m == base.model) base.noise else m.defaultNoise, pageHeight = full.height)
                 compareStatus = res.getString(R.string.engine_compare_progress, i + 1, models.size, m.label)
                 val started = System.currentTimeMillis()
                 val (out, label) = withContext(Dispatchers.Default) {
@@ -288,7 +291,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                         UpscaleEngine.debugLiteRtCpu(context, cfg, src)
                     } else {
                         UpscaleEngine.exclusive {
-                            if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to res.getString(R.string.engine_init_failed)
+                            if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to (UpscaleEngine.lastInitError ?: res.getString(R.string.engine_init_failed))
                             val o = UpscaleEngine.upscale(src)
                             o to UpscaleEngine.status.value.backendLabel(context)
                         }
@@ -316,7 +319,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         output = null
         status = res.getString(R.string.engine_initializing)
         val chosen = processor
-        val cfg = config
+        // MangaJaNai picks its version by the page height.
+        val cfg = config.copy(pageHeight = src.height)
         scope.launch {
             val started = System.currentTimeMillis()
             var initMs = 0L
@@ -325,7 +329,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                     UpscaleEngine.debugLiteRtCpu(context, cfg, src)
                 } else {
                     UpscaleEngine.exclusive {
-                        if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to res.getString(R.string.engine_init_failed)
+                        if (!UpscaleEngine.init(context, cfg, retryNpu = true)) return@exclusive null to (UpscaleEngine.lastInitError ?: res.getString(R.string.engine_init_failed))
                         initMs = System.currentTimeMillis() - started
                         val out = UpscaleEngine.upscale(src)
                         // Read after the run: an NPU failure switches to the GPU mid-page.
@@ -485,7 +489,15 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
 
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) {
-                    if (engine.preparingNpu) {
+                    val download = modelDownload
+                    if (download != null) {
+                        Text(
+                            stringResource(R.string.queue_downloading_model, download.label, formatBytes(download.done), formatBytes(download.total)),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        LinearProgressIndicator(progress = { if (download.total > 0) download.done.toFloat() / download.total else 0f }, modifier = Modifier.fillMaxWidth())
+                    } else if (engine.preparingNpu) {
                         Text(stringResource(R.string.queue_preparing_npu, engine.backendLabel(context)), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
                         LinearProgressIndicator(Modifier.fillMaxWidth())
                     } else {

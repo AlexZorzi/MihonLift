@@ -1,4 +1,5 @@
 {
+  "illustrationjanai-v3denoise-span-x2": "c250997fb0fd2ff0d6faa557fe6210213eaad897029ce8c67e57b4e0d38c51ec",
   "realcugan-pro-x2-conservative": "ab9d1c5bba239f1f6dbb5683c7c5b716302736fa994e63cf2750245f6023812e",
   "realcugan-pro-x2-denoise3x": "73ae5097fbf821741500995b73a59bd104d0018ea532a95b71ffc2477f2c8407",
   "realcugan-pro-x2-no-denoise": "703e24429c3150af84e1f35a1dbbb9372e3219de88595c07939cb6dd5e2a6bc6",
@@ -10,7 +11,7 @@
   "realcugan-se-x2-denoise2x": "27526ffed2142c120a4276ffd18d1745157cbbf3c7468dcbcb62443906826bcd",
   "realcugan-se-x2-denoise3x": "f2df663fc571f245bc4a7e6c05e4f1e620d4066e7d498d535e0722d7231f82de",
   "realcugan-se-x2-no-denoise": "67c78e07fad9ea1aac7e627fd24e8e57798dbf134ce933ffad870a08ae81a966",
-  "realesrgan-animevideov3-x2-w8a8": "c54c012452d3216243fc3aee280c8c76dea54702c93ea4307b0f9335b57e7898",
   "realesrgan-animevideov3-x2": "079db25ebd063105a77c7f868a73dea6ac69cf2ba56e3674477ce7667c8d5e3c",
+  "realesrgan-animevideov3-x2-w8a8": "c54c012452d3216243fc3aee280c8c76dea54702c93ea4307b0f9335b57e7898",
   "span-nomosuni-x2": "0f63b960b02bf8d8a457e792393bb479ef397aed019c99eb068fc3707f74fc96"
 }

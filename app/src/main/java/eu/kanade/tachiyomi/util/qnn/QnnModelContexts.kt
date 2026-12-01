@@ -56,12 +56,27 @@ object QnnModelContexts {
         return if (precision == PRECISION_W8A8) "$modelName-w8a8" else modelName
     }
 
-    internal fun contextFile(context: Context, modelName: String, precision: Int = 0): File {
+    /** SHA-256 of the DLC: bundled (qnn-models/manifest.json) or downloaded (ModelStore's catalog). */
+    private fun modelHash(context: Context, asset: String): String? {
         val manifest =
             JSONObject(context.assets.open("qnn-models/manifest.json").bufferedReader().use { it.readText() })
+        if (manifest.has(asset)) return manifest.getString(asset)
+        return com.owlynights.mihonlift.engine.ModelStore.catalog(context)["$asset.dlc"]?.sha256
+    }
+
+    private fun openDlc(context: Context, asset: String): java.io.InputStream {
+        val downloaded = com.owlynights.mihonlift.engine.ModelStore.file(context, "$asset.dlc")
+        return if (com.owlynights.mihonlift.engine.ModelStore.isReady(context, "$asset.dlc")) {
+            downloaded.inputStream()
+        } else {
+            context.assets.open("qnn-models/$asset.dlc")
+        }
+    }
+
+    internal fun contextFile(context: Context, modelName: String, precision: Int = 0): File {
         val asset = assetName(modelName, precision)
-        require(manifest.has(asset) && modelName.matches(Regex("[a-z0-9-]+"))) { "Unknown QNN model: $modelName" }
-        val modelHash = manifest.getString(asset)
+        val modelHash = modelHash(context, asset)
+        require(modelHash != null && modelName.matches(Regex("[a-z0-9-]+"))) { "Unknown QNN model: $modelName" }
         val architecture = QualcommHtp.architecture(context) ?: error("No supported HTP runtime")
         // A driver/OS update can invalidate compiled binaries even on the same HTP architecture.
         val identity = listOf(
@@ -105,7 +120,7 @@ object QnnModelContexts {
             val dlc = File(directory, "model.dlc")
             val temporary = File(directory, "model.dlc.partial")
             try {
-                context.assets.open("qnn-models/$asset.dlc").use { input ->
+                openDlc(context, asset).use { input ->
                     temporary.outputStream().use(input::copyTo)
                 }
                 check(temporary.renameTo(dlc)) { "Unable to extract NPU model" }

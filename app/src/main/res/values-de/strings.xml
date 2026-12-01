@@ -20,6 +20,8 @@
     <string name="model_desc_span">Sehr schnell, entfernt JPEG-Artefakte; mit Fotos trainiert (CC BY 4.0)</string>
     <string name="model_desc_realesrgan">Schnell, scharf, Anime-Stil (BSD-3)</string>
     <string name="model_desc_waifu2x">Klassisch, weiches Ergebnis (MIT)</string>
+    <string name="model_desc_mangajanai">Die meisten Details bei Schwarzweiß-Manga, viel langsamer; lädt etwa 35 MB pro Seitenhöhe herunter (CC BY-NC 4.0)</string>
+    <string name="model_desc_illustrationjanai">Schnell, für Farbseiten und Illustrationen (CC BY-NC 4.0)</string>
     <string name="noise_none">Keine Rauschminderung</string>
     <string name="noise_1x">Rauschminderung 1x</string>
     <string name="noise_2x">Rauschminderung 2x</string>
@@ -42,7 +44,7 @@
     <string name="npu_note_failed_earlier">Die NPU ist vorhin fehlgeschlagen; bis zum Neustart der App wird die GPU verwendet</string>
     <string name="npu_note_could_not_start">Die NPU konnte nicht gestartet werden; die GPU wird verwendet</string>
     <string name="npu_note_failed_on_page">Die NPU ist bei einer Seite fehlgeschlagen; bis zum Neustart der App wird die GPU verwendet</string>
-    <string name="npu_supported_models">Die NPU unterstützt Real-CUGAN SE 2x, Real-CUGAN Pro 2x/3x, SPAN 2x und Real-ESRGAN 2x; andere Modelle und Faktoren laufen auf der GPU</string>
+    <string name="npu_supported_models">Die NPU unterstützt Real-CUGAN SE 2x, Real-CUGAN Pro 2x/3x, SPAN 2x und Real-ESRGAN 2x; MangaJaNai und IllustrationJaNai nur auf Snapdragon. Andere Modelle und Faktoren laufen auf der GPU</string>
     <string name="summary_color_model">Farbe: %1$s</string>
     <string name="tab_library">Bibliothek</string>
     <string name="tab_queue">Warteschlange</string>
@@ -108,6 +110,7 @@
     <string name="queue_seconds_per_page">%1$.1f s/Seite</string>
     <string name="queue_preparing_npu">Modell für %1$s wird vorbereitet (nur beim ersten Mal, kann eine Minute dauern)…</string>
     <string name="queue_running_on">Läuft auf %1$s</string>
+    <string name="queue_downloading_model">%1$s wird heruntergeladen · %2$s von %3$s</string>
     <string name="queue_reason_charging">beim Laden</string>
     <string name="queue_reason_battery">Akku nicht schwach</string>
     <string name="queue_reason_idle">Gerät inaktiv</string>
@@ -219,6 +222,9 @@
     <string name="storage_clear_cache">Cache leeren</string>
     <string name="storage_clear_cache_summary">Cover und temporäre Dateien</string>
     <string name="storage_cache_cleared">Cache geleert</string>
+    <string name="storage_downloaded_models">Heruntergeladene Modelle</string>
+    <string name="storage_downloaded_models_summary">%1$s · MangaJaNai lädt sie bei Bedarf erneut herunter</string>
+    <string name="storage_models_deleted">Heruntergeladene Modelle gelöscht</string>
     <string name="storage_restore_all_title">Alle Originale wiederherstellen?</string>
     <string name="storage_purge_title">Alte Sicherungen löschen?</string>
     <string name="action_delete">Löschen</string>

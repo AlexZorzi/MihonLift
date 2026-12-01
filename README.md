@@ -42,7 +42,8 @@ MihonLift works on Mihon and its forks, Komikku, TachiyomiSY Etc. Without explic
 - **Upscales Mihon's downloads**: select Mihon folder. Every original is backed up
   first, restore any chapter with one tap.
 - **Models**: Real-CUGAN SE and Pro, Real-ESRGAN animevideov3, SPAN NomosUni and waifu2x CUnet,
-  at 2x to 4x with several denoise levels.
+  at 2x to 4x with several denoise levels, plus MangaJaNai (the most detail on black-and-white
+  manga, much slower, downloaded per page height on first use) and IllustrationJaNai for color pages.
 - **The right model for each series**: pick a model per manga, and a separate one for color pages
   (e.g. Real-ESRGAN for manhwa, Real-CUGAN for black-and-white manga).
 - **Fast on modern phones**: runs on the GPU (Vulkan) or the NPU of Qualcomm Snapdragon, MediaTek,
@@ -72,8 +73,8 @@ has one MihonLift supports, the GPU (Vulkan) otherwise, and the CPU as a last re
 | Samsung Exynos 2500 / 2600 | ✅ LiteRT + Exynos AI LiteCore | Not yet |
 
 
-The NPU runs Real-CUGAN SE 2x, Real-CUGAN Pro 2x / 3x, SPAN 2x and Real-ESRGAN 2x; other models and
-scales use the GPU. If the NPU fails on a page, MihonLift falls back to the GPU by itself. Settings ›
+The NPU runs Real-CUGAN SE 2x, Real-CUGAN Pro 2x / 3x, SPAN 2x and Real-ESRGAN 2x, and on Snapdragon
+also MangaJaNai and IllustrationJaNai; other models and scales use the GPU. If the NPU fails on a page, MihonLift falls back to the GPU by itself. Settings ›
 Processor can force a specific one, and More › Engine test shows what your phone does.
 
 ## Performance
@@ -141,8 +142,9 @@ release is published.
 MihonLift's upscaling engine is based on [mihon_img_upscale](https://github.com/HaoweiLi97/mihon_img_upscale)
 by HaoweiLi97. It runs on [ncnn](https://github.com/Tencent/ncnn) and
 [LiteRT](https://github.com/google-ai-edge/LiteRT), with models by bilibili AI Lab (Real-CUGAN),
-Xintao Wang et al. (Real-ESRGAN), Philip Hofmann (SPAN NomosUni) and nagadomi (waifu2x), ported to
-ncnn by nihui. Full credits and licenses are in the app (More › About) and in [NOTICE](NOTICE).
+Xintao Wang et al. (Real-ESRGAN), Philip Hofmann (SPAN NomosUni), nagadomi (waifu2x) and
+the-database (MangaJaNai and IllustrationJaNai, CC BY-NC 4.0: non-commercial use only), ported to
+ncnn by nihui and for MangaJaNai by MihonLift ([scripts/janai](scripts/janai)). Full credits and licenses are in the app (More › About) and in [NOTICE](NOTICE).
 
 ## Support
 

@@ -106,8 +106,11 @@ class PageUpscaler(private val context: Context) {
         var input = decoded
         var output: Bitmap? = null
         try {
-            val color = settings.colorModel != null && isColorPage(input)
-            val cfg = settings.engineConfigFor(color)
+            // MangaJaNai is for black-and-white pages: it hands color pages to IllustrationJaNai.
+            val checkColor = settings.colorModel != null || settings.model == UpscaleModel.MANGAJANAI
+            val color = checkColor && isColorPage(input)
+            // MangaJaNai picks its version by the original page height.
+            val cfg = settings.engineConfigFor(color).copy(pageHeight = srcH)
             if (color) Log.d(TAG, "$name: color page, using ${cfg.model.label}")
 
             if (input.config != Bitmap.Config.ARGB_8888) {
@@ -142,7 +145,8 @@ class PageUpscaler(private val context: Context) {
                 }
             }
             when (upscaled.second) {
-                "init" -> return PageResult.Failed("Could not initialize ${cfg.model.label}", engineFailure = true)
+                "init" -> return UpscaleEngine.lastInitError?.let { PageResult.Failed(it, engineFailure = false) }
+                    ?: PageResult.Failed("Could not initialize ${cfg.model.label}", engineFailure = true)
                 "abort" -> return PageResult.Aborted
             }
             output = upscaled.first

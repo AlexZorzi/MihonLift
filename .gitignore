@@ -33,3 +33,4 @@ local.properties
 
 # Release keystore (base64 copy)
 /keystore.base64
+/models-v1

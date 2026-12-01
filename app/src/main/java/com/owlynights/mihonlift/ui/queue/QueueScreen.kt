@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.queue
 
+import com.owlynights.mihonlift.ui.components.formatBytes
+import com.owlynights.mihonlift.engine.ModelStore
 import androidx.compose.ui.platform.LocalContext
 import com.owlynights.mihonlift.R
 import androidx.compose.ui.res.stringResource
@@ -178,6 +180,7 @@ private fun StatusCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
+    val modelDownload by ModelStore.download.collectAsStateWithLifecycle()
     Card(
         Modifier.fillMaxWidth().padding(16.dp),
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHigh),
@@ -239,15 +242,18 @@ private fun StatusCard(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
+                    val download = modelDownload
                     Text(
-                        if (engine.preparingNpu) {
+                        if (download != null) {
+                            stringResource(R.string.queue_downloading_model, download.label, formatBytes(download.done), formatBytes(download.total))
+                        } else if (engine.preparingNpu) {
                             stringResource(R.string.queue_preparing_npu, engine.backendLabel(LocalContext.current))
                         } else {
                             stringResource(R.string.queue_running_on, engine.backendLabel(LocalContext.current)) +
                                 (engine.noteText(LocalContext.current)?.let { " · $it" } ?: "")
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = if (engine.preparingNpu) cs.primary else cs.onSurfaceVariant,
+                        color = if (download != null || engine.preparingNpu) cs.primary else cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }

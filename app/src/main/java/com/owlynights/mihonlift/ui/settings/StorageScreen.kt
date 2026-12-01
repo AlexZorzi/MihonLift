@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.settings
 
+import androidx.compose.material.icons.outlined.Download
+import com.owlynights.mihonlift.engine.ModelStore
 import androidx.compose.ui.res.pluralStringResource
 import com.owlynights.mihonlift.R
 import androidx.compose.ui.res.stringResource
@@ -114,6 +116,23 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
                 onClick = { confirmPurge = true },
             )
             PreferenceHeader(stringResource(R.string.storage_app_header))
+            // MangaJaNai's per-height models (about 35 MB each, more with the NPU version).
+            var modelBytes by remember { mutableStateOf(-1L) }
+            LaunchedEffect(Unit) { modelBytes = withContext(Dispatchers.IO) { ModelStore.downloadedBytes(container.context) } }
+            if (modelBytes > 0) {
+                TextPreference(
+                    stringResource(R.string.storage_downloaded_models),
+                    stringResource(R.string.storage_downloaded_models_summary, formatBytes(modelBytes)),
+                    Icons.Outlined.Download,
+                    onClick = {
+                        scope.launch(Dispatchers.IO) {
+                            ModelStore.deleteAll(container.context)
+                            modelBytes = 0
+                            snackbar.showSnackbar(res.getString(R.string.storage_models_deleted))
+                        }
+                    },
+                )
+            }
             TextPreference(stringResource(R.string.storage_clear_cache), stringResource(R.string.storage_clear_cache_summary), Icons.Outlined.CleaningServices, onClick = {
                 scope.launch(Dispatchers.IO) {
                     container.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }

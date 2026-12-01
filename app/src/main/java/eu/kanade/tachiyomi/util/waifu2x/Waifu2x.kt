@@ -206,14 +206,16 @@ object Waifu2x {
         tileSize: Int = 128,
         precision: Int = 0,
         fp16Arithmetic: Boolean = false,
+        /** A folder on disk holding <stem>.param / .bin (downloaded models), instead of [assetPath]. */
+        directory: String? = null,
     ): Boolean = synchronized(this) {
-        val config = GenericConfig(assetPath, stem, scale, padding, resolvePrecision(precision), fp16Arithmetic)
+        val config = GenericConfig(directory ?: assetPath, stem, scale, padding, resolvePrecision(precision), fp16Arithmetic)
         if (isGenericInitialized && lastGenericConfig == config) {
             nativeUpdatePerformanceConfig(tileSleepMs, tileSize)
             return true
         }
         isGenericInitialized = false
-        val modelDir = extractModelsToCache(context, assetPath) ?: return false
+        val modelDir = directory ?: extractModelsToCache(context, assetPath) ?: return false
         isGenericInitialized = nativeInitW2xEx(modelDir, stem, scale, config.precision, fp16Arithmetic, padding)
         if (isGenericInitialized) {
             lastGenericConfig = config

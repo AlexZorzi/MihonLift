@@ -34,6 +34,8 @@ private val credits = listOf(
     Credit("Real-CUGAN (SE and Pro)", "Models by bilibili AI Lab; ncnn port by nihui", "MIT", "https://github.com/nihui/realcugan-ncnn-vulkan"),
     Credit("2xNomosUni SPAN multijpg ldl", "Model by Philip Hofmann (SPAN architecture by Wan et al.); ncnn conversion from mihon_img_upscale", "CC BY 4.0", "https://openmodeldb.info/models/2x-NomosUni-span-multijpg-ldl"),
     Credit("Real-ESRGAN animevideov3", "Models by Xintao Wang et al.", "BSD-3-Clause", "https://github.com/xinntao/Real-ESRGAN"),
+    Credit("MangaJaNai V1", "Black-and-white manga models (ESRGAN) by the-database; converted for ncnn and Qualcomm NPUs, downloaded on first use. Non-commercial use only", "CC BY-NC 4.0", "https://github.com/the-database/MangaJaNai"),
+    Credit("IllustrationJaNai V3 (SPAN S)", "Color page model by the-database; converted for ncnn and Qualcomm NPUs. Non-commercial use only", "CC BY-NC 4.0", "https://github.com/the-database/MangaJaNai"),
     Credit("waifu2x", "CUnet models by nagadomi; ncnn port by nihui", "MIT", "https://github.com/nihui/waifu2x-ncnn-vulkan"),
     Credit("imagedecoder", "Mihon's page decoder (libavif + dav1d, libjxl, libwebp, libpng, libjpeg-turbo), for pages Android can't decode, by w", "MIT", "https://github.com/mpreg-ca/imagedecoder"),
     Credit("LiteRT", "MediaTek and Google Tensor NPU runtime by Google (with the MediaTek NeuroPilot and Google Tensor dispatch plugins)", "Apache-2.0", "https://github.com/google-ai-edge/LiteRT"),

@@ -868,11 +868,12 @@ int Waifu2x::process(const ncnn::Mat &inimage, void *out_pixels, int out_stride,
   const int TILE_SIZE_X = tilesize;
   const int TILE_SIZE_Y = tilesize;
 
-  // Create padded input to handle borders easily
+  // Create padded input to handle borders easily. One extra replicated pixel on
+  // the right and bottom lets odd edge tiles round up to an even size (below).
   ncnn::Mat padded_input;
-  ncnn::copy_make_border(rgb_normalized, padded_input, prepadding, prepadding,
-                         prepadding, prepadding, ncnn::BORDER_REPLICATE, 0.f,
-                         net.opt);
+  ncnn::copy_make_border(rgb_normalized, padded_input, prepadding,
+                         prepadding + 1, prepadding, prepadding + 1,
+                         ncnn::BORDER_REPLICATE, 0.f, net.opt);
 
   // NO huge model_out allocation needed anymore!
 
@@ -907,8 +908,12 @@ int Waifu2x::process(const ncnn::Mat &inimage, void *out_pixels, int out_stride,
       int w_tile = std::min(TILE_SIZE_X, w - x);
       int h_tile = std::min(TILE_SIZE_Y, h - y);
 
+      // Even tile sizes: models that pixel-unshuffle their input (MangaJaNai's
+      // 2x ESRGAN) need them, and the extra column / row is cropped anyway.
       int in_tile_w = w_tile + 2 * prepadding;
       int in_tile_h = h_tile + 2 * prepadding;
+      in_tile_w += in_tile_w & 1;
+      in_tile_h += in_tile_h & 1;
 
       // Extract tile from padded_input
       ncnn::Mat in_tile(in_tile_w, in_tile_h, 3);

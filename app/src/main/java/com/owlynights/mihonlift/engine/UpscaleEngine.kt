@@ -64,6 +64,23 @@ enum class UpscaleModel(
         noiseLevels = emptyList(),
         defaultNoise = 0,
     ),
+    /** Black-and-white manga only; one downloaded model per page height (see [MangaJaNai]). */
+    MANGAJANAI(
+        id = "mangajanai_v1",
+        label = "MangaJaNai",
+        descriptionRes = R.string.model_desc_mangajanai,
+        scales = listOf(2),
+        noiseLevels = emptyList(),
+        defaultNoise = 0,
+    ),
+    ILLUSTRATIONJANAI(
+        id = "illustrationjanai_v3",
+        label = "IllustrationJaNai",
+        descriptionRes = R.string.model_desc_illustrationjanai,
+        scales = listOf(2),
+        noiseLevels = emptyList(),
+        defaultNoise = 0,
+    ),
     WAIFU2X(
         id = "waifu2x_cunet",
         label = "waifu2x CUnet",
@@ -85,7 +102,7 @@ enum class UpscaleModel(
         REAL_CUGAN_SE -> if (scale > 2 && noise in 1..2) 3 else noise.coerceIn(0, 4)
         // Pro ships no-denoise / denoise3x / conservative only.
         REAL_CUGAN_PRO -> if (noise in setOf(0, 3, 4)) noise else 3
-        REAL_ESRGAN_ANIME, SPAN_NOMOSUNI -> 0
+        REAL_ESRGAN_ANIME, SPAN_NOMOSUNI, MANGAJANAI, ILLUSTRATIONJANAI -> 0
         WAIFU2X -> noise.coerceIn(-1, 3)
     }
 
@@ -108,6 +125,8 @@ data class EngineConfig(
     val tileSize: Int,
     val tileSleepMs: Int,
     val backend: ProcessingBackend = ProcessingBackend.AUTO,
+    /** Original height of the page being upscaled: picks MangaJaNai's version (0: unknown). */
+    val pageHeight: Int = 0,
 ) {
     val effectiveScale: Int get() = model.effectiveScale(scale)
     val effectiveNoise: Int get() = model.effectiveNoise(effectiveScale, noise)
@@ -207,10 +226,15 @@ sealed interface NpuNote {
     }
 }
 
+private const val NPU_JANAI_ASSET_DIR = "2x-IllustrationJaNai-V3denoise-SPAN-S"
+
 /** The NPU models bundled in assets/qnn-models + assets/litert-models (FP16, fixed 256px tiles). */
 object NpuModels {
-    /** Bundled NPU model for this config, or null when only the GPU can run it. */
-    fun modelName(config: EngineConfig): String? {
+    /**
+     * NPU model for this config, or null when only the GPU can run it. [liteRt]: MediaTek / Tensor /
+     * Exynos, which only have the bundled .tflite models (the JaNai models are Snapdragon only).
+     */
+    fun modelName(config: EngineConfig, liteRt: Boolean = false): String? {
         val scale = config.effectiveScale
         val variant = when (config.effectiveNoise) {
             1 -> "denoise1x"
@@ -224,14 +248,23 @@ object NpuModels {
             UpscaleModel.REAL_CUGAN_PRO -> if (scale == 2 || scale == 3) "realcugan-pro-x$scale-$variant" else null
             UpscaleModel.REAL_ESRGAN_ANIME -> if (scale == 2) "realesrgan-animevideov3-x2" else null
             UpscaleModel.SPAN_NOMOSUNI -> "span-nomosuni-x2"
+            UpscaleModel.MANGAJANAI -> if (liteRt) null else MangaJaNai.stem(config.pageHeight)
+            UpscaleModel.ILLUSTRATIONJANAI -> if (liteRt) null else ILLUSTRATIONJANAI_STEM
             UpscaleModel.WAIFU2X -> null
         }
     }
 
+    /** The NPU model is downloaded (MangaJaNai), not bundled. */
+    fun isDownloaded(modelName: String): Boolean = modelName.startsWith("mangajanai-")
+
+    const val ILLUSTRATIONJANAI_STEM = "illustrationjanai-v3denoise-span-x2"
+
     /** Tile overlap per model, from the fork (LiteRtNpu.configure / Waifu2x.initRealCugan). */
     fun padding(config: EngineConfig): Int = when (config.model) {
         UpscaleModel.REAL_ESRGAN_ANIME -> 16
-        UpscaleModel.SPAN_NOMOSUNI -> 24
+        UpscaleModel.SPAN_NOMOSUNI, UpscaleModel.ILLUSTRATIONJANAI -> 24
+        // Even: MangaJaNai's 2x model pixel-unshuffles its input.
+        UpscaleModel.MANGAJANAI -> 16
         else -> if (config.effectiveScale == 3) 14 else 18
     }
 
@@ -288,8 +321,13 @@ object UpscaleEngine {
         return true
     }
 
+    /** Why the last [init] failed, when it is something to tell the user (a model download). */
+    @Volatile var lastInitError: String? = null
+        private set
+
     private fun initModel(context: Context, config: EngineConfig): Boolean {
         val tileSize = config.tileSize.coerceIn(32, 1024)
+        lastInitError = null
         return when (config.model) {
             UpscaleModel.REAL_CUGAN_SE -> Waifu2x.initRealCugan(
                 context.applicationContext,
@@ -318,6 +356,37 @@ object UpscaleEngine {
                 tileSize = tileSize,
                 precision = config.precision,
             )
+            UpscaleModel.ILLUSTRATIONJANAI -> Waifu2x.initGeneric(
+                context.applicationContext,
+                assetPath = "illustrationjanai/$NPU_JANAI_ASSET_DIR",
+                stem = NpuModels.ILLUSTRATIONJANAI_STEM,
+                scale = 2,
+                padding = NpuModels.padding(config),
+                tileSleepMs = config.tileSleepMs,
+                tileSize = tileSize,
+                precision = config.precision,
+            )
+            UpscaleModel.MANGAJANAI -> {
+                val stem = MangaJaNai.stem(config.pageHeight)
+                try {
+                    ModelStore.ensure(context.applicationContext, listOf("$stem.param", "$stem.bin"), "MangaJaNai ${MangaJaNai.variant(config.pageHeight)}")
+                } catch (e: Exception) {
+                    Log.w(TAG, "Couldn't download $stem", e)
+                    lastInitError = "Couldn't download MangaJaNai ${MangaJaNai.variant(config.pageHeight)}: ${e.message ?: e.javaClass.simpleName}"
+                    return false
+                }
+                Waifu2x.initGeneric(
+                    context.applicationContext,
+                    assetPath = "",
+                    stem = stem,
+                    scale = 2,
+                    padding = NpuModels.padding(config),
+                    tileSleepMs = config.tileSleepMs,
+                    tileSize = tileSize,
+                    precision = config.precision,
+                    directory = ModelStore.directory(context.applicationContext).absolutePath,
+                )
+            }
             UpscaleModel.REAL_ESRGAN_ANIME -> Waifu2x.initRealESRGAN(
                 context.applicationContext,
                 scale = config.effectiveScale,
@@ -351,7 +420,7 @@ object UpscaleEngine {
             ProcessingBackend.GOOGLE_TENSOR -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.GoogleTensor }) to true
             ProcessingBackend.EXYNOS -> (Waifu2x.PROCESSING_BACKEND_LITERT_NPU.takeIf { npu == DeviceNpu.Exynos }) to true
         }
-        val modelName = NpuModels.modelName(config)
+        val modelName = NpuModels.modelName(config, liteRt = nativeBackend == Waifu2x.PROCESSING_BACKEND_LITERT_NPU)
         val failureKey = "$nativeBackend|$modelName"
         if (retryNpu) npuFailures -= failureKey
         val note = when {
@@ -362,6 +431,16 @@ object UpscaleEngine {
             else -> null
         }
         if (nativeBackend != null && modelName != null && failureKey !in npuFailures) {
+            if (NpuModels.isDownloaded(modelName)) {
+                try {
+                    ModelStore.ensure(context, listOf("$modelName.dlc"), "MangaJaNai ${MangaJaNai.variant(config.pageHeight)} (NPU)")
+                } catch (e: Exception) {
+                    // Offline: the GPU model is already here, so carry on there (not remembered as a failure).
+                    Log.w(TAG, "Couldn't download $modelName.dlc; using the GPU", e)
+                    useVulkan(NpuNote.CouldNotStart)
+                    return
+                }
+            }
             mutableStatus.value = EngineStatus(npuName = npu.name, preparingNpu = true)
             if (Waifu2x.activateNpu(context, nativeBackend, modelName, NpuModels.padding(config), retryFailed = retryNpu)) {
                 activeNpu = failureKey
@@ -408,7 +487,7 @@ object UpscaleEngine {
     @Synchronized
     fun debugLiteRtCpu(context: Context, config: EngineConfig, input: Bitmap): Pair<Bitmap?, String> {
         check(com.owlynights.mihonlift.BuildConfig.DEBUG)
-        val modelName = NpuModels.modelName(config) ?: return null to "No NPU model for this config"
+        val modelName = NpuModels.modelName(config, liteRt = true) ?: return null to "No NPU model for this config"
         Waifu2x.setCpuMode(false)
         if (!initModel(context, config)) return null to "Model init failed"
         return try {

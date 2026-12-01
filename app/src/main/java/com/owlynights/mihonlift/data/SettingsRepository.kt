@@ -92,7 +92,10 @@ data class AppSettings(
 
     /** The engine config for one page: [colorModel] (at its default denoise) for color pages, when set. */
     fun engineConfigFor(color: Boolean): EngineConfig {
-        val cm = colorModel?.takeIf { color && it != model } ?: return engineConfig
+        // MangaJaNai is for black-and-white pages only: color pages default to IllustrationJaNai,
+        // like MangaJaNai's own converter.
+        val janaiColor = UpscaleModel.ILLUSTRATIONJANAI.takeIf { model == UpscaleModel.MANGAJANAI }
+        val cm = (colorModel ?: janaiColor)?.takeIf { color && it != model } ?: return engineConfig
         return EngineConfig(cm, cm.effectiveScale(scale), cm.defaultNoise, precision, tileSize, tileSleepMs, backend)
     }
 
