@@ -19,6 +19,10 @@ Third-party components in this repository keep their own licenses:
   https://github.com/xinntao/Real-ESRGAN
 - 2xNomosUni SPAN multijpg ldl model, by Philip Hofmann: CC BY 4.0.
   See app/src/main/assets/span-nomosuni/*/ATTRIBUTION.txt.
+- imagedecoder (ca.mpreg:imagedecoder, Mihon's page decoder, a dependency
+  bundled in the app), by w: MIT. It includes libavif, dav1d, libjxl, libwebp,
+  libpng and libjpeg-turbo under their own BSD-style licenses.
+  https://github.com/mpreg-ca/imagedecoder
 - The DLC / TFLite NPU exports of these models (from mihon_img_upscale) keep
   the licenses of their source models.
 - app/src/debug/assets/engine-test/test.jpg: a sample manga page used only in
