@@ -35,6 +35,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -102,15 +104,19 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var menu by remember { mutableStateOf(false) }
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var savedTab by rememberSaveable { mutableStateOf(0) }
 
     val all = remember(chapters, settings) { groupManga(chapters.orEmpty(), settings) }
     val sources = remember(all) { all.map { it.source }.distinct().sorted() }
     val tabs = if (sources.size > 1) listOf(stringResource(R.string.library_all_sources)) + sources else emptyList()
-    if (tab >= tabs.size.coerceAtLeast(1)) tab = 0
-    val visible = all
-        .filter { tabs.isEmpty() || tab == 0 || it.source == tabs[tab] }
+    // One page per tab: swipe left / right to switch, like Mihon's library.
+    val pager = rememberPagerState(initialPage = savedTab) { tabs.size.coerceAtLeast(1) }
+    val tab = pager.currentPage.coerceAtMost((tabs.size - 1).coerceAtLeast(0))
+    LaunchedEffect(pager.currentPage) { savedTab = pager.currentPage }
+    fun itemsOn(page: Int) = all
+        .filter { tabs.isEmpty() || page == 0 || it.source == tabs.getOrNull(page) }
         .filter { query.isBlank() || it.manga.contains(query, ignoreCase = true) }
+    val visible = itemsOn(tab)
 
     LaunchedEffect(scan.error) { scan.error?.let { snackbar.showSnackbar(it) } }
 
@@ -185,7 +191,7 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                 if (tabs.isNotEmpty()) {
                     PrimaryScrollableTabRow(selectedTabIndex = tab, edgePadding = 0.dp) {
                         tabs.forEachIndexed { i, t ->
-                            Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t, maxLines = 1) })
+                            Tab(selected = tab == i, onClick = { scope.launch { pager.animateScrollToPage(i) } }, text = { Text(t, maxLines = 1) })
                         }
                     }
                 }
@@ -204,16 +210,22 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                     Icons.Outlined.CollectionsBookmark,
                     stringResource(if (scan.scanning) R.string.library_scanning else R.string.library_empty),
                 )
-                visible.isEmpty() -> EmptyScreen(Icons.Outlined.Search, stringResource(R.string.library_no_results))
-                else -> LazyVerticalGrid(
-                    columns = GridCells.Adaptive(112.dp),
-                    contentPadding = PaddingValues(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    items(visible, key = { it.key }) { m ->
-                        MangaCover(container, m, onClick = { onOpenManga(m.source, m.manga) })
+                else -> HorizontalPager(pager, modifier = Modifier.fillMaxSize(), key = { tabs.getOrNull(it) ?: it }) { page ->
+                    val items = itemsOn(page)
+                    if (items.isEmpty()) {
+                        EmptyScreen(Icons.Outlined.Search, stringResource(R.string.library_no_results))
+                    } else {
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(112.dp),
+                            contentPadding = PaddingValues(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            items(items, key = { it.key }) { m ->
+                                MangaCover(container, m, onClick = { onOpenManga(m.source, m.manga) })
+                            }
+                        }
                     }
                 }
             }

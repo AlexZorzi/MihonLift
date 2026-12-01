@@ -6,6 +6,8 @@ import android.net.Uri
 import com.owlynights.mihonlift.data.AppDatabase
 import com.owlynights.mihonlift.data.ChapterEntity
 import com.owlynights.mihonlift.data.ChapterStatus
+import com.owlynights.mihonlift.data.PageState
+import com.owlynights.mihonlift.data.ChapterType
 import com.owlynights.mihonlift.data.SettingsRepository
 import com.owlynights.mihonlift.engine.PageUpscaler
 import com.owlynights.mihonlift.storage.BackupStore
@@ -271,17 +273,22 @@ class AppContainer(val context: Context) {
         for (c in chapters) {
             val fresh = db.chapters().get(c.relPath) ?: continue
             if (fresh.status != ChapterStatus.PENDING) continue
-            db.chapters().upsert(fresh.copy(status = afterDequeue(fresh), queuedAt = 0))
+            db.chapters().upsert(afterDequeue(fresh))
         }
     }
 
     suspend fun clearQueue() = detached {
         for (c in db.chapters().getAll().filter { it.status == ChapterStatus.PENDING }) {
-            db.chapters().upsert(c.copy(status = afterDequeue(c), queuedAt = 0))
+            db.chapters().upsert(afterDequeue(c))
         }
     }
 
-    private fun afterDequeue(c: ChapterEntity) = if (c.configHash != null) ChapterStatus.DONE else ChapterStatus.EXCLUDED
+    private suspend fun afterDequeue(c: ChapterEntity): ChapterEntity {
+        if (c.configHash != null) return c.copy(status = ChapterStatus.DONE, queuedAt = 0)
+        // A folder chapter stopped part way keeps the pages it finished (written in place): count them.
+        val done = if (c.type == ChapterType.FOLDER) db.pages().forChapter(c.relPath).count { it.state == PageState.DONE } else 0
+        return c.copy(status = ChapterStatus.EXCLUDED, queuedAt = 0, pagesDone = done)
+    }
 
     data class RestoreSummary(val chapters: Int, val failed: Int, val firstError: String?)
 

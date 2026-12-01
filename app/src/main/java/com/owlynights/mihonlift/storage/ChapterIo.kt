@@ -824,7 +824,21 @@ class ChapterIo(
         // no upscaled version to show.
         val notUpscaled = ch.status in setOf(ChapterStatus.NEW, ChapterStatus.RESTORED, ChapterStatus.EXCLUDED)
         val preview = openPreviewFiles(ch, configHash) ?: return null
-        return if (!notUpscaled) preview else Preview(preview.pages, { preview.original(it) }, { null }, { true }, { preview.close() })
+        if (!notUpscaled) return preview
+        // A folder chapter stopped part way (paused, then removed from the queue) keeps the pages it
+        // finished: those are upscaled on disk. A CBZ is only replaced once every page is done.
+        val done = if (ch.type == ChapterType.FOLDER) {
+            pageDao.forChapter(ch.relPath).filter { it.state == PageState.DONE }.mapTo(HashSet()) { it.origName }
+        } else {
+            emptySet()
+        }
+        return Preview(
+            preview.pages,
+            { preview.original(it) },
+            { i -> if (preview.pages[i] in done) preview.current(i) else null },
+            { i -> preview.pages[i] !in done },
+            { preview.close() },
+        )
     }
 
     private suspend fun openPreviewFiles(ch: ChapterEntity, configHash: String?): Preview? = when (ch.type) {

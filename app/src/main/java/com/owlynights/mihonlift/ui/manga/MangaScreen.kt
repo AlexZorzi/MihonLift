@@ -465,6 +465,10 @@ private fun ChapterRow(
                 add(progressText ?: status.label())
                 val pages = if (chapter.pageCount > 0) chapter.pageCount else chapter.pagesDone + chapter.pagesSkipped
                 if (pages > 0) add(pluralStringResource(R.plurals.page_count, pages, pages))
+                // Stopped part way: a folder chapter keeps the pages it finished.
+                if (chapter.type == ChapterType.FOLDER && chapter.pagesDone > 0 && status in setOf(DisplayStatus.NEW, DisplayStatus.EXCLUDED, DisplayStatus.FAILED)) {
+                    add(stringResource(R.string.chapter_pages_upscaled, chapter.pagesDone))
+                }
                 add(if (chapter.type == ChapterType.CBZ) "CBZ" else stringResource(R.string.chapter_type_folder))
                 scanlator?.let { add(it) }
             }
