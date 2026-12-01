@@ -144,7 +144,6 @@ jobs:
             ${{ steps.apk.outputs.file }}
             ${{ steps.apk.outputs.file }}.sha256
           retention-days: ${{ github.event_name == 'push' && 14 || 90 }}
-          compression-level: 0 # an APK is already compressed
 
       - name: Remove the key and the NPU files from the runner
         if: always()
