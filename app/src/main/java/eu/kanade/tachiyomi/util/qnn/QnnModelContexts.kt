@@ -61,16 +61,13 @@ object QnnModelContexts {
         val manifest =
             JSONObject(context.assets.open("qnn-models/manifest.json").bufferedReader().use { it.readText() })
         if (manifest.has(asset)) return manifest.getString(asset)
-        return com.owlynights.mihonlift.engine.ModelStore.catalog(context)["$asset.dlc"]?.sha256
+        return com.owlynights.mihonlift.engine.ModelStore.sha256(context, "qnn-models/$asset.dlc")
     }
 
     private fun openDlc(context: Context, asset: String): java.io.InputStream {
-        val downloaded = com.owlynights.mihonlift.engine.ModelStore.file(context, "$asset.dlc")
-        return if (com.owlynights.mihonlift.engine.ModelStore.isReady(context, "$asset.dlc")) {
-            downloaded.inputStream()
-        } else {
-            context.assets.open("qnn-models/$asset.dlc")
-        }
+        // Bundled (Real-CUGAN SE) or downloaded with its model (ModelStore).
+        return com.owlynights.mihonlift.engine.ModelStore.file(context, "qnn-models/$asset.dlc")?.inputStream()
+            ?: context.assets.open("qnn-models/$asset.dlc")
     }
 
     internal fun contextFile(context: Context, modelName: String, precision: Int = 0): File {

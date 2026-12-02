@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.ui.manga
 
+import com.owlynights.mihonlift.engine.ModelStore
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import com.owlynights.mihonlift.R
@@ -107,7 +108,7 @@ private fun prettify(s: String) = s.replace(Regex("_ "), ": ").replace(Regex("_[
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: () -> Unit, onCompare: (String) -> Unit) {
+fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: () -> Unit, onCompare: (String) -> Unit, onModels: () -> Unit) {
     val scope = rememberCoroutineScope()
     val chaptersRaw by container.db.chapters().observeManga(source, manga).collectAsStateWithLifecycle(initialValue = emptyList())
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -259,6 +260,10 @@ fun MangaScreen(container: AppContainer, source: String, manga: String, onBack: 
             defaults = settings,
             current = settings.mangaOverrides[mangaKey],
             onDismiss = { editModel = false },
+            onModels = {
+                editModel = false
+                onModels()
+            },
             onSave = { o ->
                 editModel = false
                 scope.launch {
@@ -297,7 +302,7 @@ private fun Set<String>.toggle(v: String) = if (v in this) this - v else this + 
  * settings then show as outdated, like after changing the default.
  */
 @Composable
-private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onDismiss: () -> Unit, onSave: (MangaOverride?) -> Unit) {
+private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onDismiss: () -> Unit, onModels: () -> Unit, onSave: (MangaOverride?) -> Unit) {
     var useDefault by remember { mutableStateOf(current == null) }
     var model by remember { mutableStateOf(current?.model ?: defaults.model) }
     var scale by remember { mutableIntStateOf(current?.scale ?: defaults.engineConfig.effectiveScale) }
@@ -318,7 +323,11 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
                         Text(defaults.configSummary(LocalContext.current), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                     }
                 }
-                UpscaleModel.entries.forEach { m ->
+                // Built-in and downloaded models (and this manga's model, even if it was deleted).
+                val ctx = LocalContext.current
+                val modelsVersion by ModelStore.version.collectAsStateWithLifecycle()
+                val available = remember(modelsVersion) { UpscaleModel.entries.filter { it.isAvailable(ctx) } }
+                (available + listOfNotNull(current?.model)).distinct().forEach { m ->
                     Row(
                         Modifier.fillMaxWidth().clickable {
                             useDefault = false
@@ -332,11 +341,12 @@ private fun MangaModelDialog(defaults: AppSettings, current: MangaOverride?, onD
                     ) {
                         RadioButton(selected = !useDefault && model == m, onClick = null)
                         Column {
-                            Text(m.label)
+                            Text(if (m in available) m.label else "${m.label} ${stringResource(R.string.models_not_downloaded_suffix)}")
                             Text(stringResource(m.descriptionRes), style = MaterialTheme.typography.bodySmall, color = cs.onSurfaceVariant)
                         }
                     }
                 }
+                androidx.compose.material3.TextButton(onClick = onModels) { Text(stringResource(R.string.models_get_more)) }
                 if (!useDefault) {
                     Text(stringResource(R.string.setting_scale), style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 12.dp, bottom = 4.dp))
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -1,5 +1,6 @@
 package com.owlynights.mihonlift.ui.more
 
+import androidx.compose.material.icons.outlined.Download
 import com.owlynights.mihonlift.R
 import androidx.compose.ui.res.stringResource
 import androidx.compose.foundation.layout.Box
@@ -46,6 +47,7 @@ fun MoreScreen(
     modifier: Modifier,
     onSettings: () -> Unit,
     onStorage: () -> Unit,
+    onModels: () -> Unit,
     onEngine: () -> Unit,
     onAbout: () -> Unit,
     onLogs: () -> Unit,
@@ -76,6 +78,7 @@ fun MoreScreen(
         TextPreference(stringResource(R.string.storage_title), icon = Icons.Outlined.Storage, onClick = onStorage)
         HorizontalDivider()
         TextPreference(stringResource(R.string.settings_title), icon = Icons.Outlined.Settings, onClick = onSettings)
+        TextPreference(stringResource(R.string.models_title), subtitle = stringResource(R.string.more_models_summary), icon = Icons.Outlined.Download, onClick = onModels)
         TextPreference(stringResource(R.string.engine_test_title), subtitle = stringResource(R.string.more_engine_test_summary), icon = Icons.Outlined.Memory, onClick = onEngine)
         com.owlynights.mihonlift.ui.update.UpdatePreference()
         TextPreference(stringResource(R.string.logs_title), subtitle = stringResource(R.string.more_logs_summary), icon = Icons.Outlined.BugReport, onClick = onLogs)

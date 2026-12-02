@@ -418,6 +418,8 @@ object Waifu2x {
     private fun resolvePrecision(requested: Int): Int = requested.takeIf { it == 0 || it == 1 || it == 3 } ?: 0
 
     private fun extractModelsToCache(context: Context, assetPath: String): String? {
+        // Downloaded models (everything but Real-CUGAN SE) are loaded where they were installed.
+        com.owlynights.mihonlift.engine.ModelStore.gpuDirectory(context, assetPath)?.let { return it.absolutePath }
         return try {
             val cacheDir = File(context.noBackupFilesDir, "models/$assetPath")
             if (!cacheDir.exists()) {

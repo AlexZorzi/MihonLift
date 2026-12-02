@@ -11,26 +11,24 @@ Third-party components in this repository keep their own licenses:
   https://github.com/Tencent/ncnn
 - LiteRT C API headers (third_party/litert-c-*), by Google: Apache-2.0.
   https://github.com/google-ai-edge/LiteRT
-- Real-CUGAN models (bilibili AI Lab, ncnn port by nihui): MIT.
+- Real-CUGAN SE models (bilibili AI Lab, ncnn port by nihui): MIT.
   https://github.com/nihui/realcugan-ncnn-vulkan
-- waifu2x CUnet models (nagadomi, ncnn port by nihui): MIT.
-  https://github.com/nihui/waifu2x-ncnn-vulkan
-- Real-ESRGAN animevideov3 models (Xintao Wang et al.): BSD-3-Clause.
-  https://github.com/xinntao/Real-ESRGAN
-- 2xNomosUni SPAN multijpg ldl model, by Philip Hofmann: CC BY 4.0.
-  See app/src/main/assets/span-nomosuni/*/ATTRIBUTION.txt.
+  The only models built into the app. The DLC / TFLite NPU exports (from
+  mihon_img_upscale) keep the model's license.
 - imagedecoder (ca.mpreg:imagedecoder, Mihon's page decoder, a dependency
   bundled in the app), by w: MIT. It includes libavif, dav1d, libjxl, libwebp,
   libpng and libjpeg-turbo under their own BSD-style licenses.
   https://github.com/mpreg-ca/imagedecoder
-- MangaJaNai V1 2x models and IllustrationJaNai V3denoise SPAN S model, by
-  the-database: CC BY-NC 4.0 (non-commercial use only).
-  https://github.com/the-database/MangaJaNai
-  IllustrationJaNai is bundled (app/src/main/assets/illustrationjanai/*/ATTRIBUTION.txt);
-  the MangaJaNai conversions are not in this repository: the app downloads them from
-  this repository's "models-v1" release.
-- The DLC / TFLite NPU exports of these models (from mihon_img_upscale) keep
-  the licenses of their source models.
+
+The other models are not in the app or in this branch: the app downloads them
+from this repository's "models" releases, built from the "models" branch, whose
+README lists each model, its source and license:
+- Real-CUGAN Pro (bilibili AI Lab, ncnn port by nihui): MIT.
+- waifu2x CUnet (nagadomi, ncnn port by nihui): MIT.
+- Real-ESRGAN animevideov3 (Xintao Wang et al.): BSD-3-Clause.
+- 2xNomosUni SPAN multijpg ldl (Philip Hofmann): CC BY 4.0.
+- MangaJaNai V1 and IllustrationJaNai V3 (the-database): CC BY-NC 4.0, for
+  non-commercial use only. https://github.com/the-database/MangaJaNai
 - app/src/debug/assets/engine-test/test.jpg: a sample manga page used only in
   debug builds for testing. It is not covered by the Apache License and its
   copyright belongs to its owner.

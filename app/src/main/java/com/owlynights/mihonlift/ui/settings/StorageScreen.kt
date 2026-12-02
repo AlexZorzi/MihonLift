@@ -48,7 +48,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
+fun StorageScreen(container: AppContainer, onBack: () -> Unit, onModels: () -> Unit) {
     val scope = rememberCoroutineScope()
     val chapters by container.db.chapters().observeAll().collectAsStateWithLifecycle(initialValue = emptyList())
     val s by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -116,23 +116,15 @@ fun StorageScreen(container: AppContainer, onBack: () -> Unit) {
                 onClick = { confirmPurge = true },
             )
             PreferenceHeader(stringResource(R.string.storage_app_header))
-            // MangaJaNai's per-height models (about 35 MB each, more with the NPU version).
+            // Downloaded models: managed on the Models screen.
             var modelBytes by remember { mutableStateOf(-1L) }
-            LaunchedEffect(Unit) { modelBytes = withContext(Dispatchers.IO) { ModelStore.downloadedBytes(container.context) } }
-            if (modelBytes > 0) {
-                TextPreference(
-                    stringResource(R.string.storage_downloaded_models),
-                    stringResource(R.string.storage_downloaded_models_summary, formatBytes(modelBytes)),
-                    Icons.Outlined.Download,
-                    onClick = {
-                        scope.launch(Dispatchers.IO) {
-                            ModelStore.deleteAll(container.context)
-                            modelBytes = 0
-                            snackbar.showSnackbar(res.getString(R.string.storage_models_deleted))
-                        }
-                    },
-                )
-            }
+            LaunchedEffect(Unit) { modelBytes = withContext(Dispatchers.IO) { ModelStore.installedBytes(container.context) } }
+            TextPreference(
+                stringResource(R.string.storage_downloaded_models),
+                if (modelBytes >= 0) stringResource(R.string.storage_downloaded_models_summary, formatBytes(modelBytes)) else stringResource(R.string.storage_calculating),
+                Icons.Outlined.Download,
+                onClick = onModels,
+            )
             TextPreference(stringResource(R.string.storage_clear_cache), stringResource(R.string.storage_clear_cache_summary), Icons.Outlined.CleaningServices, onClick = {
                 scope.launch(Dispatchers.IO) {
                     container.context.cacheDir.listFiles()?.forEach { it.deleteRecursively() }

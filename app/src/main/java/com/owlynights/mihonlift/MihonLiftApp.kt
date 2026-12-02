@@ -22,6 +22,11 @@ class MihonLiftApp : Application() {
         container = AppContainer(this)
         Notifications.createChannels(this)
         WorkScheduler.schedulePeriodicScan(this)
+        // Remembers this version; an update from 1.0.1 gets the "models are now downloads" notice.
+        CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
+            container.settings.recordLaunch(BuildConfig.VERSION_CODE)
+            com.owlynights.mihonlift.engine.ModelStore.removeOldBundledCopies(this@MihonLiftApp)
+        }
         // Follow the user's analytics choice (first-run screen, Settings › Privacy).
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             container.settings.settings.map { it.analyticsEnabled }.distinctUntilChanged().collect {

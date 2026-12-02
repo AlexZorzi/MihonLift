@@ -151,7 +151,7 @@ private suspend fun saveToPictures(context: Context, bitmap: Bitmap, name: Strin
  * size, independent of the saved settings, then compare and time the result.
  */
 @Composable
-fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
+fun EngineTestScreen(container: AppContainer, onBack: () -> Unit, onModels: () -> Unit) {
     // The screen's context: its strings follow the app language (also on Android 10-12).
     val context = androidx.compose.ui.platform.LocalContext.current
     // Strings read outside composition (callbacks, lambdas) come from here: follows the app language.
@@ -171,7 +171,10 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     var status by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var percent by remember { mutableIntStateOf(0) }
-    val modelDownload by ModelStore.download.collectAsStateWithLifecycle()
+    val modelDownloads by ModelStore.progress.collectAsStateWithLifecycle()
+    // Only models that are on this phone: built in, or downloaded (More › Models).
+    val modelsVersion by ModelStore.version.collectAsStateWithLifecycle()
+    val available = remember(modelsVersion) { UpscaleModel.entries.filter { it.isAvailable(context) } }
     var showOutput by remember { mutableStateOf(true) }
     val runs = remember { mutableStateListOf<TestRun>() }
 
@@ -188,7 +191,8 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
 
     suspend fun resetFromSettings() {
         val s = container.settings.current()
-        model = s.model
+        // A configured model that isn't downloaded (any more) can't be tested: fall back to the built-in one.
+        model = s.model.takeIf { it.isAvailable(context) } ?: UpscaleModel.REAL_CUGAN_SE
         scale = s.engineConfig.effectiveScale
         noise = s.engineConfig.effectiveNoise
         precision = s.precision
@@ -279,7 +283,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
         val base = config
         val chosen = processor
         scope.launch {
-            val models = UpscaleModel.entries
+            val models = available
             for ((i, m) in models.withIndex()) {
                 if (cancelCompare) break
                 // Each model at the closest scale it has; the chosen denoise only means something for the chosen model.
@@ -406,7 +410,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
             ListPreference(
                 title = stringResource(R.string.setting_model),
                 value = model,
-                entries = UpscaleModel.entries.map { it to it.label },
+                entries = available.map { it to it.label },
                 icon = Icons.Outlined.AutoAwesome,
                 subtitle = "${model.label} — ${stringResource(model.descriptionRes)}",
             ) {
@@ -414,6 +418,7 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
                 scale = it.effectiveScale(scale)
                 noise = it.defaultNoise
             }
+            TextPreference(stringResource(R.string.models_get_more), icon = Icons.Outlined.Download, onClick = onModels)
             ListPreference(
                 title = stringResource(R.string.setting_scale),
                 value = config.effectiveScale,
@@ -489,10 +494,10 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
 
             Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (busy) {
-                    val download = modelDownload
+                    val download = modelDownloads.values.firstOrNull()
                     if (download != null) {
                         Text(
-                            stringResource(R.string.queue_downloading_model, download.label, formatBytes(download.done), formatBytes(download.total)),
+                            stringResource(R.string.queue_downloading_model, download.name, formatBytes(download.done), formatBytes(download.total)),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )

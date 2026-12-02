@@ -201,8 +201,14 @@ object LiteRtNpu {
             val manifest = JSONObject(
                 context.assets.open("litert-models/manifest.json").bufferedReader().use { it.readText() },
             )
-            require(modelName.matches(Regex("[a-z0-9-]+")) && manifest.has(modelName)) { "Unknown LiteRT model" }
-            val modelHash = manifest.getString(modelName)
+            // Bundled (Real-CUGAN SE) or downloaded with its model (ModelStore).
+            val downloaded = com.owlynights.mihonlift.engine.ModelStore.file(context, "litert-models/$modelName.tflite")
+            require(modelName.matches(Regex("[a-z0-9-]+")) && (manifest.has(modelName) || downloaded != null)) { "Unknown LiteRT model" }
+            val modelHash = if (manifest.has(modelName)) {
+                manifest.getString(modelName)
+            } else {
+                requireNotNull(com.owlynights.mihonlift.engine.ModelStore.sha256(context, "litert-models/$modelName.tflite"))
+            }
             val identity = listOf(
                 CACHE_VERSION,
                 RUNTIME_VERSION,
@@ -218,7 +224,7 @@ object LiteRtNpu {
             if (!model.isFile || digest(model) != modelHash) {
                 val pending = File(directory, "model.tflite.partial")
                 try {
-                    context.assets.open("litert-models/$modelName.tflite").use { input ->
+                    (downloaded?.inputStream() ?: context.assets.open("litert-models/$modelName.tflite")).use { input ->
                         pending.outputStream().use(input::copyTo)
                     }
                     check(digest(pending) == modelHash) { "LiteRT model checksum mismatch" }

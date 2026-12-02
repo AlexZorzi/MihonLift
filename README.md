@@ -41,9 +41,10 @@ MihonLift works on Mihon and its forks, Komikku, TachiyomiSY Etc. Without explic
 
 - **Upscales Mihon's downloads**: select Mihon folder. Every original is backed up
   first, restore any chapter with one tap.
-- **Models**: Real-CUGAN SE and Pro, Real-ESRGAN animevideov3, SPAN NomosUni and waifu2x CUnet,
-  at 2x to 4x with several denoise levels, plus MangaJaNai (the most detail on black-and-white
-  manga, much slower, downloaded per page height on first use) and IllustrationJaNai for color pages.
+- **Models**: Real-CUGAN SE is built in. Real-CUGAN Pro, Real-ESRGAN animevideov3, SPAN NomosUni,
+  waifu2x CUnet, MangaJaNai (the most detail on black-and-white manga, much slower) and
+  IllustrationJaNai (denoise / detail, for color pages) download from More › Models, only in the
+  versions your phone can use. They're built from the [models branch](../../tree/models).
 - **The right model for each series**: pick a model per manga, and a separate one for color pages
   (e.g. Real-ESRGAN for manhwa, Real-CUGAN for black-and-white manga).
 - **Fast on modern phones**: runs on the GPU (Vulkan) or the NPU of Qualcomm Snapdragon, MediaTek,
@@ -73,8 +74,9 @@ has one MihonLift supports, the GPU (Vulkan) otherwise, and the CPU as a last re
 | Samsung Exynos 2500 / 2600 | ✅ LiteRT + Exynos AI LiteCore | Not yet |
 
 
-The NPU runs Real-CUGAN SE 2x, Real-CUGAN Pro 2x / 3x, SPAN 2x and Real-ESRGAN 2x, and on Snapdragon
-also MangaJaNai and IllustrationJaNai; other models and scales use the GPU. If the NPU fails on a page, MihonLift falls back to the GPU by itself. Settings ›
+The NPU runs Real-CUGAN SE 2x, Real-CUGAN Pro 2x / 3x, SPAN 2x, Real-ESRGAN 2x, MangaJaNai and
+IllustrationJaNai (the last two experimental on MediaTek, Tensor and Exynos); other models and
+scales use the GPU. If the NPU fails on a page, MihonLift falls back to the GPU by itself. Settings ›
 Processor can force a specific one, and More › Engine test shows what your phone does.
 
 ## Performance
@@ -144,7 +146,7 @@ by HaoweiLi97. It runs on [ncnn](https://github.com/Tencent/ncnn) and
 [LiteRT](https://github.com/google-ai-edge/LiteRT), with models by bilibili AI Lab (Real-CUGAN),
 Xintao Wang et al. (Real-ESRGAN), Philip Hofmann (SPAN NomosUni), nagadomi (waifu2x) and
 the-database (MangaJaNai and IllustrationJaNai, CC BY-NC 4.0: non-commercial use only), ported to
-ncnn by nihui and for MangaJaNai by MihonLift ([scripts/janai](scripts/janai)). Full credits and licenses are in the app (More › About) and in [NOTICE](NOTICE).
+ncnn by nihui and for MangaJaNai / IllustrationJaNai by MihonLift (see the [models branch](../../tree/models)). Full credits and licenses are in the app (More › About) and in [NOTICE](NOTICE).
 
 ## Support
 

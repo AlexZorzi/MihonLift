@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.TimeUnit
@@ -139,6 +140,7 @@ object Notifications {
     const val ID_DONE = 1002
     const val ID_QUEUED = 1003
     const val ID_UPDATE = 1004
+    const val ID_MODEL_DOWNLOAD = 1005
 
     /** Creates (or renames, after a language change) the notification channels. */
     fun createChannels(context: Context) {
@@ -206,6 +208,17 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
                 val io = container.chapterIo() ?: run {
                     Log.e(TAG, "Mihon folder not accessible")
                     return Result.failure()
+                }
+
+                // Models this chapter needs that aren't on the phone yet: every model but Real-CUGAN SE
+                // is a download (More › Models). Fetch them now, or say why the chapter can't run.
+                val missing = s.neededModels.filterNot { it.isAvailable(applicationContext) }
+                if (missing.isNotEmpty()) {
+                    val error = fetchModels(missing, s, next)
+                    if (error != null) {
+                        dao.upsert(next.copy(status = ChapterStatus.FAILED, lastError = error, queuedAt = 0, updatedAt = System.currentTimeMillis()))
+                        continue
+                    }
                 }
 
                 // Up to date already (same config, untouched since we wrote it)?
@@ -366,6 +379,36 @@ class UpscaleWorker(context: Context, params: WorkerParameters) : CoroutineWorke
         }
         if (chaptersDone > 0) notifyFinished(chaptersDone, pagesThisRun)
         return Result.success()
+    }
+
+    /** Downloads [models] for [chapter]; null when done, else the reason the chapter can't run. */
+    private suspend fun fetchModels(models: List<com.owlynights.mihonlift.engine.UpscaleModel>, s: com.owlynights.mihonlift.data.AppSettings, chapter: ChapterEntity): String? {
+        val names = models.joinToString { it.label }
+        val connectivity = applicationContext.getSystemService(android.net.ConnectivityManager::class.java)
+        val caps = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+        val online = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+        val unmetered = caps?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
+        if (!online || (s.modelsWifiOnly && !unmetered)) {
+            // Fetch them in the background as soon as the network allows; the chapter can be retried then.
+            models.forEach { com.owlynights.mihonlift.engine.ModelStore.enqueue(applicationContext, it.id, s.modelsWifiOnly) }
+            return loc.getString(if (online) R.string.models_error_waiting_wifi else R.string.models_error_offline, names)
+        }
+        for (m in models) {
+            container.updateProgress {
+                it.copy(running = true, pausedReason = loc.getString(R.string.models_downloading_for_chapter, m.label), manga = chapter.manga, chapter = chapter.name, page = 0, pageTotal = chapter.pageCount)
+            }
+            try {
+                withContext(Dispatchers.IO) { com.owlynights.mihonlift.engine.ModelStore.download(applicationContext, m.id, isStopped = { isStopped }) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Couldn't download ${m.id}", e)
+                return loc.getString(R.string.models_error_download, m.label, e.message ?: e.javaClass.simpleName)
+            } finally {
+                container.updateProgress { it.copy(pausedReason = null) }
+            }
+        }
+        return null
     }
 
     private fun isHot(): Boolean = power.currentThermalStatus >= PowerManager.THERMAL_STATUS_SEVERE

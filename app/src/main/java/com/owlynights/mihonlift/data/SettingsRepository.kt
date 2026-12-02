@@ -86,9 +86,17 @@ data class AppSettings(
     val analyticsEnabled: Boolean = true,
     /** Check GitHub for a new release once a day (release builds only). */
     val checkForUpdates: Boolean = true,
+    /** Download models only on Wi-Fi (unmetered networks). */
+    val modelsWifiOnly: Boolean = false,
+    /** Show "models are now downloaded separately": set once when updating from 1.0.1. */
+    val modelsNotice: Boolean = false,
 ) {
     val engineConfig: EngineConfig
         get() = EngineConfig(model, scale, noise, precision, tileSize, tileSleepMs, backend)
+
+    /** Every model a chapter may use with these settings: the model, and the one for color pages. */
+    val neededModels: List<UpscaleModel>
+        get() = listOfNotNull(model, colorModel ?: UpscaleModel.ILLUSTRATIONJANAI.takeIf { model == UpscaleModel.MANGAJANAI }).distinct()
 
     /** The engine config for one page: [colorModel] (at its default denoise) for color pages, when set. */
     fun engineConfigFor(color: Boolean): EngineConfig {
@@ -184,6 +192,9 @@ class SettingsRepository(private val context: Context) {
         val themeMode = intPreferencesKey("theme_mode")
         val analytics = booleanPreferencesKey("analytics_enabled")
         val checkForUpdates = booleanPreferencesKey("check_for_updates")
+        val modelsWifiOnly = booleanPreferencesKey("models_wifi_only")
+        val modelsNotice = booleanPreferencesKey("models_notice")
+        val lastVersionCode = intPreferencesKey("last_version_code")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -220,8 +231,23 @@ class SettingsRepository(private val context: Context) {
             themeMode = p[Keys.themeMode] ?: 0,
             analyticsEnabled = p[Keys.analytics] ?: d.analyticsEnabled,
             checkForUpdates = p[Keys.checkForUpdates] ?: d.checkForUpdates,
+            modelsWifiOnly = p[Keys.modelsWifiOnly] ?: d.modelsWifiOnly,
+            modelsNotice = p[Keys.modelsNotice] ?: false,
         )
     }
+
+    /**
+     * Records this app version. An install that was already set up but never recorded a version
+     * is an update from 1.0.1 (the last release with every model built in): it gets the notice
+     * that models are now downloaded separately. New installs don't.
+     */
+    suspend fun recordLaunch(versionCode: Int) = edit {
+        if (it[Keys.lastVersionCode] == null && it[Keys.onboardingDone] == true) it[Keys.modelsNotice] = true
+        it[Keys.lastVersionCode] = versionCode
+    }
+
+    suspend fun dismissModelsNotice() = edit { it[Keys.modelsNotice] = false }
+    suspend fun setModelsWifiOnly(v: Boolean) = edit { it[Keys.modelsWifiOnly] = v }
 
     suspend fun current(): AppSettings = settings.first()
 
@@ -337,6 +363,6 @@ class SettingsRepository(private val context: Context) {
 
     companion object {
         /** Tied to this installation / asked again on first run: never copied between installs. */
-        private val NOT_EXPORTED = setOf("tree_uri", "onboarding_done", "analytics_enabled")
+        private val NOT_EXPORTED = setOf("tree_uri", "onboarding_done", "analytics_enabled", "models_notice", "last_version_code")
     }
 }

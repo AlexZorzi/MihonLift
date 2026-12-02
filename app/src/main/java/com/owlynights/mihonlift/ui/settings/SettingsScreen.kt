@@ -1,5 +1,7 @@
 package com.owlynights.mihonlift.ui.settings
 
+import com.owlynights.mihonlift.engine.ModelStore
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Language
 import com.owlynights.mihonlift.i18n.AppLanguage
 import androidx.compose.ui.platform.LocalContext
@@ -72,12 +74,17 @@ import com.owlynights.mihonlift.work.WorkScheduler
 import kotlinx.coroutines.launch
 
 @Composable
-fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
+fun SettingsScreen(container: AppContainer, onBack: () -> Unit, onModels: () -> Unit) {
     val scope = rememberCoroutineScope()
     val s by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
     val repo = container.settings
     val snackbar = remember { SnackbarHostState() }
     val ctx = LocalContext.current
+    // Built-in and downloaded models; a model already chosen stays listed (marked) until it's back.
+    val modelsVersion by ModelStore.version.collectAsStateWithLifecycle()
+    val available = remember(modelsVersion) { UpscaleModel.entries.filter { it.isAvailable(ctx) } }
+    val notDownloaded = stringResource(R.string.models_not_downloaded_suffix)
+    fun label(m: UpscaleModel) = if (m in available) m.label else "${m.label} $notDownloaded"
     // Strings read outside composition (callbacks, lambdas) come from here: follows the app language.
     val res = androidx.compose.ui.platform.LocalResources.current
     var confirmNoBackups by remember { mutableStateOf(false) }
@@ -118,9 +125,9 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
             ListPreference(
                 title = stringResource(R.string.setting_model),
                 value = s.model,
-                entries = UpscaleModel.entries.map { it to it.label },
+                entries = (available + s.model).distinct().map { it to label(it) },
                 icon = Icons.Outlined.AutoAwesome,
-                subtitle = "${s.model.label} — ${stringResource(s.model.descriptionRes)}",
+                subtitle = "${label(s.model)} — ${stringResource(s.model.descriptionRes)}",
             ) { scope.launch { repo.setModel(it) } }
             ListPreference(
                 title = stringResource(R.string.setting_scale),
@@ -140,11 +147,17 @@ fun SettingsScreen(container: AppContainer, onBack: () -> Unit) {
                 title = stringResource(R.string.setting_color_model),
                 value = s.colorModel,
                 entries = listOf<Pair<UpscaleModel?, String>>(null to stringResource(R.string.setting_color_model_same)) +
-                    UpscaleModel.entries.filter { it != s.model }.map { it to it.label },
+                    (available + listOfNotNull(s.colorModel)).distinct().filter { it != s.model }.map { it to label(it) },
                 icon = Icons.Outlined.Palette,
                 subtitle = s.colorModel?.let { stringResource(R.string.setting_color_model_on, it.label, s.model.label) }
                     ?: stringResource(R.string.setting_color_model_off),
             ) { scope.launch { repo.setColorModel(it) } }
+            TextPreference(
+                stringResource(R.string.models_manage),
+                stringResource(R.string.models_manage_summary),
+                Icons.Outlined.Download,
+                onClick = onModels,
+            )
             val npu = deviceNpu
             val backendEntries = ProcessingBackend.entries.filter {
                 when (it) {

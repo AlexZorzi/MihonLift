@@ -1,0 +1,293 @@
+{
+  "release": "models-v1",
+  "models": {
+    "realcugan_pro": {
+      "name": "Real-CUGAN Pro",
+      "license": "MIT",
+      "packs": {
+        "gpu": {
+          "asset": "realcugan-pro-gpu.zip",
+          "size": 15482772,
+          "sha256": "b329d8a1d34eaed274893aa9a4299c7e04de0c2c2139c89acc94c04e2ebdbe1d",
+          "files": {
+            "realcugan-pro-models/up2x-conservative.bin": "087b4f1836a084f432752503c9e12246a4f8446cfa2c5c919fcf490961b5b4f1",
+            "realcugan-pro-models/up2x-conservative.param": "0ce323af8f840a68f7d43df195cb413184583f8ee3c43a3c1fdcb1c7b7f56821",
+            "realcugan-pro-models/up2x-denoise3x.bin": "815fe3bf3f14f010f4f7a26ab6d2c47330d80c789720639088ccfaf013cec651",
+            "realcugan-pro-models/up2x-denoise3x.param": "0ce323af8f840a68f7d43df195cb413184583f8ee3c43a3c1fdcb1c7b7f56821",
+            "realcugan-pro-models/up2x-no-denoise.bin": "d99abb3266d08b04aadd6008b8855eee06b78055f202c7b93fbf34ab8365cbc9",
+            "realcugan-pro-models/up2x-no-denoise.param": "0ce323af8f840a68f7d43df195cb413184583f8ee3c43a3c1fdcb1c7b7f56821",
+            "realcugan-pro-models/up3x-conservative.bin": "bda924012738fd82b13e5ef23feb051976be2803a0aba5651b7c4f99b5713436",
+            "realcugan-pro-models/up3x-conservative.param": "d3a47068767671865080961892d6c0803ee00e3fd777de74781262144d1970fd",
+            "realcugan-pro-models/up3x-denoise3x.bin": "01a32b0fbba96a60e7e83fbe351a1231f40a43fa9247f9695d7e0633d2f3a938",
+            "realcugan-pro-models/up3x-denoise3x.param": "d3a47068767671865080961892d6c0803ee00e3fd777de74781262144d1970fd",
+            "realcugan-pro-models/up3x-no-denoise.bin": "2f767e54d25fe4a9a8927783ecff36151504299c833cde85445b1986bbb44800",
+            "realcugan-pro-models/up3x-no-denoise.param": "d3a47068767671865080961892d6c0803ee00e3fd777de74781262144d1970fd"
+          },
+          "unpacked": 15480846
+        },
+        "qualcomm": {
+          "asset": "realcugan-pro-qualcomm.zip",
+          "size": 15986618,
+          "sha256": "550bfa335d3f8ba586aa352dc18ef29aa410a91920b58df6d0b0052f4ed934a9",
+          "files": {
+            "qnn-models/realcugan-pro-x2-conservative.dlc": "ab9d1c5bba239f1f6dbb5683c7c5b716302736fa994e63cf2750245f6023812e",
+            "qnn-models/realcugan-pro-x2-denoise3x.dlc": "73ae5097fbf821741500995b73a59bd104d0018ea532a95b71ffc2477f2c8407",
+            "qnn-models/realcugan-pro-x2-no-denoise.dlc": "703e24429c3150af84e1f35a1dbbb9372e3219de88595c07939cb6dd5e2a6bc6",
+            "qnn-models/realcugan-pro-x3-conservative.dlc": "6c02165a6b62cf11c29b49d8408ca73e9f8da77dc5788bd46a3842f904b64b90",
+            "qnn-models/realcugan-pro-x3-denoise3x.dlc": "c350e44e2b8fbd31ed56515be14b970101475869a6375b8008b2b205dfbe2147",
+            "qnn-models/realcugan-pro-x3-no-denoise.dlc": "9a6dee0428c98f3018e1d123b1309fa8b3bb445a474833b2bd0ea1fd75ef34e6"
+          },
+          "unpacked": 15985632
+        },
+        "litert": {
+          "asset": "realcugan-pro-litert.zip",
+          "size": 15585794,
+          "sha256": "c1926d8c789526e0732fd2f304551289ba45f1b981d70c722754f50aa084e8c4",
+          "files": {
+            "litert-models/realcugan-pro-x2-conservative.tflite": "7ea4952ebfff62d363335fb55a2ba3a6339c6a0cf76b1ed555e156e75d0d4601",
+            "litert-models/realcugan-pro-x2-denoise3x.tflite": "2b214dfb6d29daa87ad79cdfa999636d20ca1257d9a49d6db373e2a58e0d1d21",
+            "litert-models/realcugan-pro-x2-no-denoise.tflite": "c45304372bd855b629e7b0dcff4bc03576f15ebdef1d8c5d1ee1a2f737b33c3f",
+            "litert-models/realcugan-pro-x3-conservative.tflite": "e5d303909d36396970474e4b7327a5b081478079ea51cb085f7409ff774e2b9a",
+            "litert-models/realcugan-pro-x3-denoise3x.tflite": "173f4315955bb898c8017757d469c3b7632de38fd70a4f8c5b3cc69035b82065",
+            "litert-models/realcugan-pro-x3-no-denoise.tflite": "362a881ea5704662cd22747db4cea727dc1e6c780fab98572559d87d10d78068"
+          },
+          "unpacked": 15584736
+        }
+      }
+    },
+    "realesrgan_animevideov3": {
+      "name": "Real-ESRGAN animevideov3",
+      "license": "BSD-3-Clause",
+      "packs": {
+        "gpu": {
+          "asset": "realesrgan-animevideov3-gpu.zip",
+          "size": 3752413,
+          "sha256": "fb0bd87708f2b454fa7981cf9539686985670ff68de8125a4b966845b56f0390",
+          "files": {
+            "realesrgan-models/v3-anime/x2.bin": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d",
+            "realesrgan-models/v3-anime/x2.param": "b88ff4f00ebf019a7fdac17fdd45a7fd3665d37509efc5baf2e4da2e24420a04",
+            "realesrgan-models/v3-anime/x3.bin": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d",
+            "realesrgan-models/v3-anime/x3.param": "d1a5755008791d09b57e3425fc9dd0bd26b00fdf79c606210bc0e693f8230881",
+            "realesrgan-models/v3-anime/x4.bin": "548a36f9c3f4ab8da56cd3b13badf23968bee207b396dad14d04b830e5f2ab2d",
+            "realesrgan-models/v3-anime/x4.param": "850a248e7c14c27e5bd8cf7265113a9441036a7db63963bb8aa5169d788a435e"
+          },
+          "unpacked": 3751527
+        },
+        "qualcomm": {
+          "asset": "realesrgan-animevideov3-qualcomm.zip",
+          "size": 2041892,
+          "sha256": "568bdfaa77862630c54de5552c6dcf202686f07382b9d7f7674ed84c067cbe7e",
+          "files": {
+            "qnn-models/realesrgan-animevideov3-x2-w8a8.dlc": "c54c012452d3216243fc3aee280c8c76dea54702c93ea4307b0f9335b57e7898",
+            "qnn-models/realesrgan-animevideov3-x2.dlc": "079db25ebd063105a77c7f868a73dea6ac69cf2ba56e3674477ce7667c8d5e3c"
+          },
+          "unpacked": 2041544
+        },
+        "litert": {
+          "asset": "realesrgan-animevideov3-litert.zip",
+          "size": 1267532,
+          "sha256": "3fd8e87e6091b5ec4e8edffc551c4f9f731d5697cdaed6cd84e7a80f022ff7a8",
+          "files": {
+            "litert-models/realesrgan-animevideov3-x2.tflite": "cad16c3137dc2fc78c6a9e48c74b6fa29682265cb74d7a0f46b0d54830f57092"
+          },
+          "unpacked": 1267340
+        }
+      }
+    },
+    "span_nomosuni": {
+      "name": "SPAN NomosUni",
+      "license": "CC BY 4.0",
+      "packs": {
+        "gpu": {
+          "asset": "span-nomosuni-gpu.zip",
+          "size": 1650482,
+          "sha256": "c1ebf3b99539c9dbd4e2e8dc04dc560a77cc1ba9e9ce7e50346b132b935a3d0f",
+          "files": {
+            "span-nomosuni/2x-NomosUni-SPAN-multijpg-ldl/2x-NomosUni-SPAN-multijpg-ldl.bin": "f5201f05e07f646f2ff4f1df3d7f51e7dbcd3240457c9b9fc2e25308ceaedfd2",
+            "span-nomosuni/2x-NomosUni-SPAN-multijpg-ldl/2x-NomosUni-SPAN-multijpg-ldl.param": "2f7d4993869adf232b3f64e6b8299653127be7e8d2d1206146d89d959261a365",
+            "span-nomosuni/2x-NomosUni-SPAN-multijpg-ldl/ATTRIBUTION.txt": "049226daf08efbc96009681883f4b93175ef2701cd10b54ae5202de581a2d17a"
+          },
+          "unpacked": 1649802
+        },
+        "qualcomm": {
+          "asset": "span-nomosuni-qualcomm.zip",
+          "size": 898880,
+          "sha256": "1c86e8073731fbdf537da17b14c8a3ca40e60e80729c0eaf6f74e530ff6b4084",
+          "files": {
+            "qnn-models/span-nomosuni-x2.dlc": "0f63b960b02bf8d8a457e792393bb479ef397aed019c99eb068fc3707f74fc96"
+          },
+          "unpacked": 898720
+        },
+        "litert": {
+          "asset": "span-nomosuni-litert.zip",
+          "size": 842432,
+          "sha256": "3691b8dfe5ba6ce92020c073273c9b39577e3a7984b709957b778edf8139ac4c",
+          "files": {
+            "litert-models/span-nomosuni-x2.tflite": "fc2d906d7734adcf247ab22e719108d852195a1ddba9b517f62cb3166d2bed79"
+          },
+          "unpacked": 842260
+        }
+      }
+    },
+    "waifu2x_cunet": {
+      "name": "waifu2x CUnet",
+      "license": "MIT",
+      "packs": {
+        "gpu": {
+          "asset": "waifu2x-cunet-gpu.zip",
+          "size": 25020155,
+          "sha256": "d15458d8fba4357d396169bd756ffd5e9554fccb7eb452c6599ddf06e4f1781d",
+          "files": {
+            "waifu2x-models/noise0_model.bin": "b15c356a36bcbf6fb8c2f1404ca016fd917d4e45426bcf41f7a3867022fdd7b0",
+            "waifu2x-models/noise0_model.param": "4513ef004281bd50cdbed325df500df9aec154e8495190f578f09414c75f10f9",
+            "waifu2x-models/noise0_scale2.0x_model.bin": "5329a9375c9cfb64a60a2903fd8ae6e2851d9b069556bf025dbab9d0216fb27c",
+            "waifu2x-models/noise0_scale2.0x_model.param": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a",
+            "waifu2x-models/noise1_model.bin": "3407cb87c2503cbd69f8a6703b31bc4949a72080a3e1b1e536dba8bdbfad934f",
+            "waifu2x-models/noise1_model.param": "4513ef004281bd50cdbed325df500df9aec154e8495190f578f09414c75f10f9",
+            "waifu2x-models/noise1_scale2.0x_model.bin": "862c0e40f3df956ff57bd4d168c85dea5d375b614077fdddd3ac8cfdb9a686da",
+            "waifu2x-models/noise1_scale2.0x_model.param": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a",
+            "waifu2x-models/noise2_model.bin": "b45d5febeb56166b7aff055cb0fbb87647dae528968f97d838dfd7ce0b7117f4",
+            "waifu2x-models/noise2_model.param": "4513ef004281bd50cdbed325df500df9aec154e8495190f578f09414c75f10f9",
+            "waifu2x-models/noise2_scale2.0x_model.bin": "5c836e6ae022636cdd5590fbb66dbca2a5fc20bbf8e628884c3612ef72d51858",
+            "waifu2x-models/noise2_scale2.0x_model.param": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a",
+            "waifu2x-models/noise3_model.bin": "cd3d2440673d28d7a20aa6428a2a79e1c5e733f21de0a66785958f98d6994926",
+            "waifu2x-models/noise3_model.param": "4513ef004281bd50cdbed325df500df9aec154e8495190f578f09414c75f10f9",
+            "waifu2x-models/noise3_scale2.0x_model.bin": "f42c18610fecb14a40f75cca9b9276a6889689d5937a4f75f0c2b21bde7e49ed",
+            "waifu2x-models/noise3_scale2.0x_model.param": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a",
+            "waifu2x-models/scale2.0x_model.bin": "d82ed30207fd07e1c16726a9ca838ce44e6e25a105b0278c7ca681516ee0e18e",
+            "waifu2x-models/scale2.0x_model.param": "ccc3b2f1c9fad829ecdda40cac8dc853fcddf14917170efba888b256fbf9074a"
+          },
+          "unpacked": 25017441
+        }
+      }
+    },
+    "mangajanai_v1": {
+      "name": "MangaJaNai",
+      "license": "CC BY-NC 4.0",
+      "packs": {
+        "gpu": {
+          "asset": "mangajanai-v1-gpu.zip",
+          "size": 234760359,
+          "sha256": "dda93b621d7f58a568b5c81f7589fe4747bce238f3cb3c56246fda130fb53e5b",
+          "files": {
+            "mangajanai/mangajanai-x2-1200p.bin": "a5c85bcef7fe630017c2027fc40660db5abc41a88299736fe5976b437a3eb552",
+            "mangajanai/mangajanai-x2-1200p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8",
+            "mangajanai/mangajanai-x2-1300p.bin": "99033c28b1deb72b1c1436e5f67d44fed2b5b460ee33ad94bbfe42e698f70677",
+            "mangajanai/mangajanai-x2-1300p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8",
+            "mangajanai/mangajanai-x2-1400p.bin": "5f9a27a3decd534ff7bc02542c9edbfd76b38088966ce6ef0be99ad64daecb49",
+            "mangajanai/mangajanai-x2-1400p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8",
+            "mangajanai/mangajanai-x2-1500p.bin": "cbf8d174e5a837677a22d628e173dba99237be6972a9bc3273cac47c42ab296d",
+            "mangajanai/mangajanai-x2-1500p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8",
+            "mangajanai/mangajanai-x2-1600p.bin": "c5cd73ff893073a1792c6e2bd29e091d65e97cee90cbebbcaad705140fba89d9",
+            "mangajanai/mangajanai-x2-1600p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8",
+            "mangajanai/mangajanai-x2-1920p.bin": "76751c159f06a7c47c2ad96fe45baf4f71b2e12ae232b3fd4618cb675aef6061",
+            "mangajanai/mangajanai-x2-1920p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8",
+            "mangajanai/mangajanai-x2-2048p.bin": "9792ac5ca510c6137dc095fd3773a191f5e47c7a538db286853f63268a4c1439",
+            "mangajanai/mangajanai-x2-2048p.param": "d6754bd95f4523bbb5c229b30b740df6126de3a480a447d828807ce751818fc8"
+          },
+          "unpacked": 234758293
+        },
+        "qualcomm": {
+          "asset": "mangajanai-v1-qualcomm.zip",
+          "size": 242407390,
+          "sha256": "381e7591e73558a995a8be3473196cdada8e8cbc55ae5a9bfc3848036f5ac656",
+          "files": {
+            "qnn-models/mangajanai-x2-1200p.dlc": "2bf99bb41b7941fcce46e0f3f694689d80e2bd94bfcbcd130af2d4c129454b45",
+            "qnn-models/mangajanai-x2-1300p.dlc": "47362807e423508ea99ce99165a7ed44ac548205122c738ba2f57a4b3d6a6b03",
+            "qnn-models/mangajanai-x2-1400p.dlc": "f8ad1799e8446f996ed2149659cf7aff69e1caf5022c6d268c21149c33a285fd",
+            "qnn-models/mangajanai-x2-1500p.dlc": "db732491c392228e204f2d39229e81a03b88c3ac9954a83c092e1f5710430904",
+            "qnn-models/mangajanai-x2-1600p.dlc": "94857721a154d4b3ff8ed5a1d334054e25d747c96e2bd149b4a873bcb06b774b",
+            "qnn-models/mangajanai-x2-1920p.dlc": "81a5c8844af247c192bdf779381ff084011a0506083201614ceb4398aa177832",
+            "qnn-models/mangajanai-x2-2048p.dlc": "2dfdeadc0b8b3cc05deba0d04dded735452ce5ee7cc9be8cbffa8c202e4423da"
+          },
+          "unpacked": 242406360
+        },
+        "litert": {
+          "asset": "mangajanai-v1-litert.zip",
+          "size": 236174786,
+          "sha256": "056f3be370dd27ff010072e4aef0e25d7b10b9f94f116c32eaf4c06722e5e2f5",
+          "files": {
+            "litert-models/mangajanai-x2-1200p.tflite": "686cfc567e1127c1959e14185a78c6678a1ee8846fb7ce4edff4e0419ba2c77b",
+            "litert-models/mangajanai-x2-1300p.tflite": "75bdf17daefc9e95be8ee78a8d79ca98a423133c6a0b6dc3769fecae5398337c",
+            "litert-models/mangajanai-x2-1400p.tflite": "f7c17f90263675fb60aebd78a6ad226375ccf231dd2c6709027d295a4ea169ea",
+            "litert-models/mangajanai-x2-1500p.tflite": "7cb61c3beb85df04075132a154d23811e6fad24625c0b7195d0b80dd86c6b9b4",
+            "litert-models/mangajanai-x2-1600p.tflite": "88c09efeda8d234f3b41f3ccd007b34ce895c109f8ad91a8cbb383cd731469cf",
+            "litert-models/mangajanai-x2-1920p.tflite": "10f60cd633e10e7cfc39e4e90fc0e756818f62934e83f1cc957bc64796c1420a",
+            "litert-models/mangajanai-x2-2048p.tflite": "680e320759562996386c9b78c283231d9b88dc7dac8a7b11324bfd52c8e8f6c8"
+          },
+          "unpacked": 236173672
+        }
+      }
+    },
+    "illustrationjanai_v3_denoise": {
+      "name": "IllustrationJaNai denoise",
+      "license": "CC BY-NC 4.0",
+      "packs": {
+        "gpu": {
+          "asset": "illustrationjanai-v3-denoise-gpu.zip",
+          "size": 831320,
+          "sha256": "60073081f846db68d5af7447b62af30a920dd966bc627ad4d2a976336c16b8de",
+          "files": {
+            "illustrationjanai/2x-IllustrationJaNai-V3denoise-SPAN-S/ATTRIBUTION.txt": "16e9b6fe5c6c3f87b0ffc6ecb1c20521a8cf3d0a7b137c89b4a97458225cdc14",
+            "illustrationjanai/2x-IllustrationJaNai-V3denoise-SPAN-S/illustrationjanai-v3denoise-span-x2.bin": "756b2bfe859f19d818469efaea61baf0287143e4cd5ff947145ba1718044cabc",
+            "illustrationjanai/2x-IllustrationJaNai-V3denoise-SPAN-S/illustrationjanai-v3denoise-span-x2.param": "725217b3511be49710723c1b58ecc4e41c771d35112573092235b3cad5a8bcf5"
+          },
+          "unpacked": 830544
+        },
+        "qualcomm": {
+          "asset": "illustrationjanai-v3-denoise-qualcomm.zip",
+          "size": 896214,
+          "sha256": "85ca31e45c2772963851372055b6628b3cda98ce3d6bd25b75b1ac814e7612ef",
+          "files": {
+            "qnn-models/illustrationjanai-v3denoise-span-x2.dlc": "298480fceb3b1041f2037dbd838c460c55f2a28594e4e907c8c5a7acf31dccda"
+          },
+          "unpacked": 896016
+        },
+        "litert": {
+          "asset": "illustrationjanai-v3-denoise-litert.zip",
+          "size": 843962,
+          "sha256": "aef486a6a02f1a4ecfbeabc0fe876944227315d027d17bf94efea3073729b189",
+          "files": {
+            "litert-models/illustrationjanai-v3denoise-span-x2.tflite": "009c0297e05b61fb3c4b048a87425ac617daec25cb2d8f578c1ec145f6c274e1"
+          },
+          "unpacked": 843752
+        }
+      }
+    },
+    "illustrationjanai_v3_detail": {
+      "name": "IllustrationJaNai detail",
+      "license": "CC BY-NC 4.0",
+      "packs": {
+        "gpu": {
+          "asset": "illustrationjanai-v3-detail-gpu.zip",
+          "size": 831308,
+          "sha256": "0e9eef416d38d15bec8217ae6c04b912dd12b1189da9be4b03624e82c020b18f",
+          "files": {
+            "illustrationjanai/2x-IllustrationJaNai-V3detail-SPAN-S/ATTRIBUTION.txt": "b7ffb1ce3d394ce0d232f0859b3eecfda98f972b4c9781a5ccfed7f42fd921b9",
+            "illustrationjanai/2x-IllustrationJaNai-V3detail-SPAN-S/illustrationjanai-v3detail-span-x2.bin": "21277d21e4b85ee1b24276c8c49645d646a7cb66a7561a981ede6986676b40a0",
+            "illustrationjanai/2x-IllustrationJaNai-V3detail-SPAN-S/illustrationjanai-v3detail-span-x2.param": "725217b3511be49710723c1b58ecc4e41c771d35112573092235b3cad5a8bcf5"
+          },
+          "unpacked": 830542
+        },
+        "qualcomm": {
+          "asset": "illustrationjanai-v3-detail-qualcomm.zip",
+          "size": 896212,
+          "sha256": "51e321253ef8b5a874ed23a5dad2da49aba9d0e97a83cd9ec2ab907158efdf34",
+          "files": {
+            "qnn-models/illustrationjanai-v3detail-span-x2.dlc": "f34283b86a38b66eedd650d0d0db97fbf75e0f749c05ba0eb0be57cde7e29333"
+          },
+          "unpacked": 896016
+        },
+        "litert": {
+          "asset": "illustrationjanai-v3-detail-litert.zip",
+          "size": 843960,
+          "sha256": "8696c72bf79601f1e2ab9507d6b1e71f7d0288a2fe655936b094ab3db1436967",
+          "files": {
+            "litert-models/illustrationjanai-v3detail-span-x2.tflite": "d6f6194ed4dafe0e46dd2eb82a25dc22301e9068f474a5c9e403eb3b0d0f7a25"
+          },
+          "unpacked": 843752
+        }
+      }
+    }
+  }
+}

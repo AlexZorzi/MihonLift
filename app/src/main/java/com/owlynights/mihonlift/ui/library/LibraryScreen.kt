@@ -94,7 +94,7 @@ fun groupManga(chapters: List<ChapterEntity>, s: AppSettings): List<MangaItem> =
         .sortedWith { a, b -> ImageFiles.compareNatural(a.manga, b.manga) }
 
 @Composable
-fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (String, String) -> Unit) {
+fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (String, String) -> Unit, onModels: () -> Unit) {
     val scope = rememberCoroutineScope()
     val chapters by container.db.chapters().observeAll().collectAsStateWithLifecycle(initialValue = null)
     val settings by container.settings.settings.collectAsStateWithLifecycle(initialValue = AppSettings())
@@ -196,6 +196,16 @@ fun LibraryScreen(container: AppContainer, modifier: Modifier, onOpenManga: (Str
                     }
                 }
                 if (scan.scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (settings.modelsNotice) {
+                    ModelsNotice(
+                        settings,
+                        onOpen = {
+                            scope.launch { container.settings.dismissModelsNotice() }
+                            onModels()
+                        },
+                        onDismiss = { scope.launch { container.settings.dismissModelsNotice() } },
+                    )
+                }
             }
         },
     ) { padding ->
@@ -283,6 +293,40 @@ private fun MangaCover(container: AppContainer, m: MangaItem, onClick: () -> Uni
         if (m.active) {
             Box(Modifier.align(Alignment.TopEnd).padding(6.dp)) {
                 Icon(Icons.Outlined.AutoAwesome, stringResource(R.string.status_upscaling), tint = Color.White, modifier = Modifier.background(cs.primary, RoundedCornerShape(50)).padding(3.dp))
+            }
+        }
+    }
+}
+
+/**
+ * Shown once after updating from 1.0.1: only Real-CUGAN SE is built in now. Names the models this
+ * user's settings use that aren't downloaded yet.
+ */
+@Composable
+private fun ModelsNotice(settings: AppSettings, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val needed = remember(settings) {
+        (settings.neededModels + settings.mangaOverrides.values.map { it.model })
+            .distinct().filterNot { it.isAvailable(ctx) }
+    }
+    androidx.compose.material3.Card(
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+        colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.models_notice_title), style = MaterialTheme.typography.titleSmall)
+            Text(stringResource(R.string.models_notice_text), style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
+            if (needed.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.models_notice_needed, needed.joinToString { it.label }),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+                androidx.compose.material3.TextButton(onClick = onOpen) { Text(stringResource(R.string.models_notice_open)) }
             }
         }
     }

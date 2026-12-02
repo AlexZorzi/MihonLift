@@ -55,6 +55,7 @@ object Routes {
     const val ENGINE = "engine"
     const val ABOUT = "about"
     const val LOGS = "logs"
+    const val MODELS = "models"
 
     fun manga(source: String, manga: String) = "manga/${Uri.encode(source)}/${Uri.encode(manga)}"
     fun compare(relPath: String) = "compare/${Uri.encode(relPath)}"
@@ -85,14 +86,16 @@ fun AppNavigation(container: AppContainer) {
                 manga = e.arguments?.getString("manga").orEmpty(),
                 onBack = { nav.popBackStack() },
                 onCompare = { nav.navigate(Routes.compare(it)) },
+                onModels = { nav.navigate(Routes.MODELS) },
             )
         }
         composable(Routes.COMPARE) { e ->
             CompareScreen(container, e.arguments?.getString("rel").orEmpty(), onBack = { nav.popBackStack() })
         }
-        composable(Routes.SETTINGS) { SettingsScreen(container, onBack = { nav.popBackStack() }) }
-        composable(Routes.STORAGE) { StorageScreen(container, onBack = { nav.popBackStack() }) }
-        composable(Routes.ENGINE) { EngineTestScreen(container, onBack = { nav.popBackStack() }) }
+        composable(Routes.SETTINGS) { SettingsScreen(container, onBack = { nav.popBackStack() }, onModels = { nav.navigate(Routes.MODELS) }) }
+        composable(Routes.STORAGE) { StorageScreen(container, onBack = { nav.popBackStack() }, onModels = { nav.navigate(Routes.MODELS) }) }
+        composable(Routes.ENGINE) { EngineTestScreen(container, onBack = { nav.popBackStack() }, onModels = { nav.navigate(Routes.MODELS) }) }
+        composable(Routes.MODELS) { com.owlynights.mihonlift.ui.models.ModelsScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.ABOUT) { AboutScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LOGS) { com.owlynights.mihonlift.ui.logs.LogsScreen(container, onBack = { nav.popBackStack() }) }
     }
@@ -127,13 +130,14 @@ private fun Home(container: AppContainer, nav: NavHostController) {
     ) { padding ->
         val m = Modifier.padding(bottom = padding.calculateBottomPadding())
         when (Tab.entries[tab]) {
-            Tab.LIBRARY -> LibraryScreen(container, m, onOpenManga = { s, mg -> nav.navigate(Routes.manga(s, mg)) })
+            Tab.LIBRARY -> LibraryScreen(container, m, onOpenManga = { s, mg -> nav.navigate(Routes.manga(s, mg)) }, onModels = { nav.navigate(Routes.MODELS) })
             Tab.QUEUE -> QueueScreen(container, m)
             Tab.MORE -> MoreScreen(
                 container,
                 m,
                 onSettings = { nav.navigate(Routes.SETTINGS) },
                 onStorage = { nav.navigate(Routes.STORAGE) },
+                onModels = { nav.navigate(Routes.MODELS) },
                 onEngine = { nav.navigate(Routes.ENGINE) },
                 onAbout = { nav.navigate(Routes.ABOUT) },
                 onLogs = { nav.navigate(Routes.LOGS) },

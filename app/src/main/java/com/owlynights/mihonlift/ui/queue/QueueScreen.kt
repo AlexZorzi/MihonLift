@@ -180,7 +180,7 @@ private fun StatusCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val engine by UpscaleEngine.status.collectAsStateWithLifecycle()
-    val modelDownload by ModelStore.download.collectAsStateWithLifecycle()
+    val modelDownloads by ModelStore.progress.collectAsStateWithLifecycle()
     Card(
         Modifier.fillMaxWidth().padding(16.dp),
         colors = CardDefaults.cardColors(containerColor = cs.surfaceContainerHigh),
@@ -242,10 +242,10 @@ private fun StatusCard(
                         color = cs.onSurfaceVariant,
                         modifier = Modifier.padding(top = 2.dp),
                     )
-                    val download = modelDownload
+                    val download = modelDownloads.values.firstOrNull()
                     Text(
                         if (download != null) {
-                            stringResource(R.string.queue_downloading_model, download.label, formatBytes(download.done), formatBytes(download.total))
+                            stringResource(R.string.queue_downloading_model, download.name, formatBytes(download.done), formatBytes(download.total))
                         } else if (engine.preparingNpu) {
                             stringResource(R.string.queue_preparing_npu, engine.backendLabel(LocalContext.current))
                         } else {
