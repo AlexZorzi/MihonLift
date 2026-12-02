@@ -1,0 +1,170 @@
+{
+  "release": "models-v1",
+  "sources": {
+    "mangajanai_v1": {
+      "url": "https://github.com/the-database/MangaJaNai/releases/download/1.0.0/MangaJaNai_V1_ModelsOnly.zip",
+      "size": 433383160,
+      "sha256": "5156f4167875bba51a8ed52bd1c794b0d7277f7103f99b397518066e4dda7e55"
+    },
+    "illustrationjanai_v3_denoise": {
+      "url": "https://github.com/the-database/MangaJaNai/releases/download/3.0.0/IllustrationJaNai_V3denoise.zip",
+      "size": 166680846,
+      "sha256": "6c26828ad8e142c9e9c7181451257f3f56a0f5c7f897d9c7878ce898404f53e5"
+    },
+    "illustrationjanai_v3_detail": {
+      "url": "https://github.com/the-database/MangaJaNai/releases/download/3.0.0/IllustrationJaNai_V3detail.zip",
+      "size": 318641534,
+      "sha256": "27749962bc934779f867730cdb10617e3d7475313f920a7a966c56b75dbdbeda"
+    }
+  },
+  "convert": [
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_1200p_V1_ESRGAN_70k.pth",
+      "stem": "mangajanai-x2-1200p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_1300p_V1_ESRGAN_75k.pth",
+      "stem": "mangajanai-x2-1300p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_1400p_V1_ESRGAN_70k.pth",
+      "stem": "mangajanai-x2-1400p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_1500p_V1_ESRGAN_90k.pth",
+      "stem": "mangajanai-x2-1500p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_1600p_V1_ESRGAN_90k.pth",
+      "stem": "mangajanai-x2-1600p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_1920p_V1_ESRGAN_70k.pth",
+      "stem": "mangajanai-x2-1920p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "mangajanai_v1",
+      "member": "2x_MangaJaNai_2048p_V1_ESRGAN_95k.pth",
+      "stem": "mangajanai-x2-2048p",
+      "gpu_dir": "mangajanai"
+    },
+    {
+      "source": "illustrationjanai_v3_denoise",
+      "member": "2x_IllustrationJaNai_V3denoise_SPAN_S_30k_fp16.safetensors",
+      "stem": "illustrationjanai-v3denoise-span-x2",
+      "gpu_dir": "illustrationjanai/2x-IllustrationJaNai-V3denoise-SPAN-S"
+    },
+    {
+      "source": "illustrationjanai_v3_detail",
+      "member": "2x_IllustrationJaNai_V3detail_SPAN_S_40k_fp16.safetensors",
+      "stem": "illustrationjanai-v3detail-span-x2",
+      "gpu_dir": "illustrationjanai/2x-IllustrationJaNai-V3detail-SPAN-S"
+    }
+  ],
+  "models": {
+    "realcugan_pro": {
+      "name": "Real-CUGAN Pro",
+      "license": "MIT",
+      "by": "bilibili AI Lab; ncnn port by nihui; NPU exports from mihon_img_upscale",
+      "gpu": [
+        "realcugan-pro-models/*"
+      ],
+      "qualcomm": [
+        "qnn-models/realcugan-pro-*.dlc"
+      ],
+      "litert": [
+        "litert-models/realcugan-pro-*.tflite"
+      ]
+    },
+    "realesrgan_animevideov3": {
+      "name": "Real-ESRGAN animevideov3",
+      "license": "BSD-3-Clause",
+      "by": "Xintao Wang et al.; NPU exports from mihon_img_upscale",
+      "gpu": [
+        "realesrgan-models/v3-anime/*"
+      ],
+      "qualcomm": [
+        "qnn-models/realesrgan-animevideov3-x2*.dlc"
+      ],
+      "litert": [
+        "litert-models/realesrgan-animevideov3-x2.tflite"
+      ]
+    },
+    "span_nomosuni": {
+      "name": "SPAN NomosUni",
+      "license": "CC BY 4.0",
+      "by": "Philip Hofmann; conversions from mihon_img_upscale",
+      "gpu": [
+        "span-nomosuni/2x-NomosUni-SPAN-multijpg-ldl/*"
+      ],
+      "qualcomm": [
+        "qnn-models/span-nomosuni-x2.dlc"
+      ],
+      "litert": [
+        "litert-models/span-nomosuni-x2.tflite"
+      ]
+    },
+    "waifu2x_cunet": {
+      "name": "waifu2x CUnet",
+      "license": "MIT",
+      "by": "nagadomi; ncnn port by nihui",
+      "gpu": [
+        "waifu2x-models/*"
+      ]
+    },
+    "mangajanai_v1": {
+      "name": "MangaJaNai",
+      "license": "CC BY-NC 4.0",
+      "by": "the-database; converted by MihonLift",
+      "gpu": [
+        "mangajanai/*"
+      ],
+      "qualcomm": [
+        "qnn-models/mangajanai-x2-*.dlc"
+      ],
+      "litert": [
+        "litert-models/mangajanai-x2-*.tflite"
+      ]
+    },
+    "illustrationjanai_v3_denoise": {
+      "name": "IllustrationJaNai denoise",
+      "license": "CC BY-NC 4.0",
+      "by": "the-database; converted by MihonLift",
+      "gpu": [
+        "illustrationjanai/2x-IllustrationJaNai-V3denoise-SPAN-S/*"
+      ],
+      "qualcomm": [
+        "qnn-models/illustrationjanai-v3denoise-span-x2.dlc"
+      ],
+      "litert": [
+        "litert-models/illustrationjanai-v3denoise-span-x2.tflite"
+      ]
+    },
+    "illustrationjanai_v3_detail": {
+      "name": "IllustrationJaNai detail",
+      "license": "CC BY-NC 4.0",
+      "by": "the-database; converted by MihonLift",
+      "gpu": [
+        "illustrationjanai/2x-IllustrationJaNai-V3detail-SPAN-S/*"
+      ],
+      "qualcomm": [
+        "qnn-models/illustrationjanai-v3detail-span-x2.dlc"
+      ],
+      "litert": [
+        "litert-models/illustrationjanai-v3detail-span-x2.tflite"
+      ]
+    }
+  }
+}

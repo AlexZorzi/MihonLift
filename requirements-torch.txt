@@ -1,0 +1,12 @@
+# Conversion to ncnn / ONNX (PYTHON). Also runs the Qualcomm converter (scripts/qairt.sh).
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.8.0
+spandrel==0.4.2
+safetensors==0.6.2
+pnnx==20261020
+ncnn==1.0.20261020
+onnx==1.17.0
+onnxruntime==1.23.2
+numpy==2.2.6
+pyyaml
+packaging

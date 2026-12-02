@@ -1,0 +1,91 @@
+# Builds MihonLift's downloadable models from models.json and publishes them as a pre-release
+# named after "release" in models.json (e.g. models-v1). A published models release is never
+# changed: apps pin its catalog, so a change needs a new "release" name.
+#
+# Secrets (same as the app's workflow):
+#   NPU_SDKS_PASSWORD   opens the copyparty share and decrypts the Qualcomm converter archive
+name: Build models
+
+on:
+  push:
+    branches: [models]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-models
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Release name
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(python3 -c 'import json; print(json.load(open("models.json"))["release"])')"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "::notice::$tag is already published; change \"release\" in models.json to publish new models"
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.release.outputs.exists != 'true'
+        with:
+          python-version: '3.10'
+
+      - name: Conversion tools
+        if: steps.release.outputs.exists != 'true'
+        run: |
+          python -m venv "$RUNNER_TEMP/torch" && "$RUNNER_TEMP/torch/bin/pip" install -q -r requirements-torch.txt
+          python -m venv "$RUNNER_TEMP/tflite" && "$RUNNER_TEMP/tflite/bin/pip" install -q -r requirements-tflite.txt
+
+      # The Qualcomm AI Runtime converter (QAIRT 2.52: lib/python and lib/x86_64-linux-clang), from
+      # the maintainer's copyparty share like the app's NPU files: encrypted, password in the PW header.
+      - name: Qualcomm converter
+        if: steps.release.outputs.exists != 'true'
+        env:
+          URL: https://copyparty.owlynights.com/share/mihonlift-ci/mihonlift-qairt-converter.tar.gz.gpg
+          NPU_SDKS_PASSWORD: ${{ secrets.NPU_SDKS_PASSWORD }}
+        run: |
+          [ -n "$NPU_SDKS_PASSWORD" ] || { echo "::error::Set the NPU_SDKS_PASSWORD secret"; exit 1; }
+          curl -fsSL --retry 3 -H "PW: $NPU_SDKS_PASSWORD" -o "$RUNNER_TEMP/qairt.tar.gz.gpg" "$URL"
+          mkdir -p "$RUNNER_TEMP/qairt"
+          gpg --batch --quiet --pinentry-mode loopback --passphrase "$NPU_SDKS_PASSWORD" -d "$RUNNER_TEMP/qairt.tar.gz.gpg" \
+            | tar -xz -C "$RUNNER_TEMP/qairt"
+          rm -f "$RUNNER_TEMP/qairt.tar.gz.gpg"
+          echo "QAIRT=$(dirname "$(find "$RUNNER_TEMP/qairt" -maxdepth 3 -type d -name bin | head -1)")" >> "$GITHUB_ENV"
+
+      - name: Build
+        if: steps.release.outputs.exists != 'true'
+        env:
+          PYTHON: ${{ runner.temp }}/torch/bin/python
+          TF_PYTHON: ${{ runner.temp }}/tflite/bin/python
+        run: python3 scripts/build.py --out release --cache "$RUNNER_TEMP/cache"
+
+      - name: Publish
+        if: steps.release.outputs.exists != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.release.outputs.tag }}
+        run: |
+          {
+            echo "Models for MihonLift, built from the [models branch](../../tree/models) ($GITHUB_SHA)."
+            echo
+            echo "The app downloads these itself (More › Models); there is nothing to install by hand."
+            echo "Licenses and credits: see the models branch README. MangaJaNai and IllustrationJaNai: CC BY-NC 4.0, non-commercial use only."
+          } > "$RUNNER_TEMP/notes.md"
+          gh release create "$TAG" release/* --prerelease --target "$GITHUB_SHA" \
+            --title "Models ($TAG)" --notes-file "$RUNNER_TEMP/notes.md"
+
+      - name: Remove the Qualcomm converter
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/qairt"
