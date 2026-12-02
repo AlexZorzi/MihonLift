@@ -242,7 +242,7 @@
     <string name="models_get_more">Download more models…</string>
     <string name="models_manage_summary">Download more models or free up space</string>
     <string name="models_manage">Manage models</string>
-    <string name="models_mangajanai_note">All 7 page-height versions in one download. Color pages use IllustrationJaNai denoise, which downloads with it.</string>
+    <string name="models_mangajanai_note">All 7 page-height versions in one download. Color pages use IllustrationJaNai denoise if you download it too.</string>
     <string name="models_delete_all">Delete all downloaded models</string>
     <string name="models_delete_text">Its files are removed from this phone. Chapters set to use it can\'t be upscaled until it\'s downloaded again.</string>
     <string name="models_delete_title">Delete %1$s?</string>

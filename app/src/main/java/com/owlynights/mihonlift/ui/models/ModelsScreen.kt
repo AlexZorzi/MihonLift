@@ -165,15 +165,9 @@ fun ModelsScreen(container: AppContainer, onBack: () -> Unit) {
     }
 }
 
-/**
- * Queues [model]'s download. MangaJaNai is for black-and-white pages and hands color pages to
- * IllustrationJaNai denoise, so that one comes with it.
- */
+/** Queues [model]'s download (just that model). */
 fun download(context: android.content.Context, model: UpscaleModel, wifiOnly: Boolean) {
     ModelStore.enqueue(context, model.id, wifiOnly)
-    if (model == UpscaleModel.MANGAJANAI && !UpscaleModel.ILLUSTRATIONJANAI.isAvailable(context)) {
-        ModelStore.enqueue(context, UpscaleModel.ILLUSTRATIONJANAI.id, wifiOnly)
-    }
 }
 
 @Composable

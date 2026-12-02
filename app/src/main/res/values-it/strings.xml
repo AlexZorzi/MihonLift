@@ -239,7 +239,7 @@
     <string name="models_get_more">Scarica altri modelli…</string>
     <string name="models_manage_summary">Scarica altri modelli o libera spazio</string>
     <string name="models_manage">Gestisci modelli</string>
-    <string name="models_mangajanai_note">Tutte le 7 versioni per le diverse altezze di pagina in un solo download. Le pagine a colori usano IllustrationJaNai denoise, che viene scaricato insieme.</string>
+    <string name="models_mangajanai_note">Tutte le 7 versioni per le diverse altezze di pagina in un solo download. Le pagine a colori usano IllustrationJaNai denoise se scarichi anche quello.</string>
     <string name="models_delete_all">Elimina tutti i modelli scaricati</string>
     <string name="models_delete_text">I suoi file vengono rimossi da questo telefono. I capitoli che lo usano non si possono migliorare finché non lo scarichi di nuovo.</string>
     <string name="models_delete_title">Eliminare %1$s?</string>

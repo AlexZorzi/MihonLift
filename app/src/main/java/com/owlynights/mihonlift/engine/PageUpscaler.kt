@@ -106,8 +106,11 @@ class PageUpscaler(private val context: Context) {
         var input = decoded
         var output: Bitmap? = null
         try {
-            // MangaJaNai is for black-and-white pages: it hands color pages to IllustrationJaNai.
-            val checkColor = settings.colorModel != null || settings.model == UpscaleModel.MANGAJANAI
+            // MangaJaNai is for black-and-white pages: it hands color pages to IllustrationJaNai
+            // denoise when that is downloaded (and keeps them itself otherwise).
+            val janaiColor = settings.model == UpscaleModel.MANGAJANAI && settings.colorModel == null &&
+                UpscaleModel.ILLUSTRATIONJANAI.isAvailable(context)
+            val checkColor = settings.colorModel != null || janaiColor
             val color = checkColor && isColorPage(input)
             // MangaJaNai picks its version by the original page height.
             val cfg = settings.engineConfigFor(color).copy(pageHeight = srcH)

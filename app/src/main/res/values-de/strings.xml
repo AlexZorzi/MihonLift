@@ -239,7 +239,7 @@
     <string name="models_get_more">Weitere Modelle herunterladen…</string>
     <string name="models_manage_summary">Weitere Modelle herunterladen oder Speicher freigeben</string>
     <string name="models_manage">Modelle verwalten</string>
-    <string name="models_mangajanai_note">Alle 7 Versionen für verschiedene Seitenhöhen in einem Download. Farbseiten verwenden IllustrationJaNai denoise, das mitgeladen wird.</string>
+    <string name="models_mangajanai_note">Alle 7 Versionen für verschiedene Seitenhöhen in einem Download. Farbseiten verwenden IllustrationJaNai denoise, wenn du es ebenfalls herunterlädst.</string>
     <string name="models_delete_all">Alle heruntergeladenen Modelle löschen</string>
     <string name="models_delete_text">Seine Dateien werden von diesem Handy entfernt. Kapitel, die es verwenden, können erst wieder hochskaliert werden, wenn es erneut heruntergeladen ist.</string>
     <string name="models_delete_title">%1$s löschen?</string>

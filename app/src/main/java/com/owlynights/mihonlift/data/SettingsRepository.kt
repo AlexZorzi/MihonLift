@@ -94,9 +94,13 @@ data class AppSettings(
     val engineConfig: EngineConfig
         get() = EngineConfig(model, scale, noise, precision, tileSize, tileSleepMs, backend)
 
-    /** Every model a chapter may use with these settings: the model, and the one for color pages. */
+    /**
+     * The models a chapter needs with these settings: the model, and the one chosen for color
+     * pages. (MangaJaNai's own color fallback, IllustrationJaNai denoise, is optional: used when
+     * it's downloaded, never fetched for it.)
+     */
     val neededModels: List<UpscaleModel>
-        get() = listOfNotNull(model, colorModel ?: UpscaleModel.ILLUSTRATIONJANAI.takeIf { model == UpscaleModel.MANGAJANAI }).distinct()
+        get() = listOfNotNull(model, colorModel).distinct()
 
     /** The engine config for one page: [colorModel] (at its default denoise) for color pages, when set. */
     fun engineConfigFor(color: Boolean): EngineConfig {
