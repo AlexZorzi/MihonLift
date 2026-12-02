@@ -151,7 +151,7 @@ private suspend fun saveToPictures(context: Context, bitmap: Bitmap, name: Strin
  * size, independent of the saved settings, then compare and time the result.
  */
 @Composable
-fun EngineTestScreen(container: AppContainer, onBack: () -> Unit, onModels: () -> Unit) {
+fun EngineTestScreen(container: AppContainer, onBack: () -> Unit) {
     // The screen's context: its strings follow the app language (also on Android 10-12).
     val context = androidx.compose.ui.platform.LocalContext.current
     // Strings read outside composition (callbacks, lambdas) come from here: follows the app language.
@@ -418,7 +418,6 @@ fun EngineTestScreen(container: AppContainer, onBack: () -> Unit, onModels: () -
                 scale = it.effectiveScale(scale)
                 noise = it.defaultNoise
             }
-            TextPreference(stringResource(R.string.models_get_more), icon = Icons.Outlined.Download, onClick = onModels)
             ListPreference(
                 title = stringResource(R.string.setting_scale),
                 value = config.effectiveScale,

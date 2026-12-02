@@ -94,7 +94,7 @@ fun AppNavigation(container: AppContainer) {
         }
         composable(Routes.SETTINGS) { SettingsScreen(container, onBack = { nav.popBackStack() }, onModels = { nav.navigate(Routes.MODELS) }) }
         composable(Routes.STORAGE) { StorageScreen(container, onBack = { nav.popBackStack() }, onModels = { nav.navigate(Routes.MODELS) }) }
-        composable(Routes.ENGINE) { EngineTestScreen(container, onBack = { nav.popBackStack() }, onModels = { nav.navigate(Routes.MODELS) }) }
+        composable(Routes.ENGINE) { EngineTestScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.MODELS) { com.owlynights.mihonlift.ui.models.ModelsScreen(container, onBack = { nav.popBackStack() }) }
         composable(Routes.ABOUT) { AboutScreen(onBack = { nav.popBackStack() }) }
         composable(Routes.LOGS) { com.owlynights.mihonlift.ui.logs.LogsScreen(container, onBack = { nav.popBackStack() }) }
