@@ -53,7 +53,7 @@ jobs:
       - name: Qualcomm converter
         if: steps.release.outputs.exists != 'true'
         env:
-          URL: https://copyparty.owlynights.com/share/mihonlift-ci/mihonlift-qairt-converter.tar.gz.gpg
+          URL: https://copyparty.owlynights.com/share/mihonlift-ciconv/mihonlift-qairt-converter.tar.gz.gpg
           NPU_SDKS_PASSWORD: ${{ secrets.NPU_SDKS_PASSWORD }}
         run: |
           [ -n "$NPU_SDKS_PASSWORD" ] || { echo "::error::Set the NPU_SDKS_PASSWORD secret"; exit 1; }
