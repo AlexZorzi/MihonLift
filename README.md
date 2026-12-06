@@ -12,6 +12,7 @@ built against. You don't need anything from here to use MihonLift: the app downl
 |---|---|
 | `models.json` | The recipe: source archives (URL + SHA-256), what to convert, and which files make up each model |
 | `files/` | Models used as they are (ncnn, Qualcomm DLC, LiteRT .tflite), from [mihon_img_upscale](https://github.com/HaoweiLi97/mihon_img_upscale) |
+| `calibration/` | Pages the INT8 Qualcomm models are calibrated (and checked) on |
 | `scripts/` | Conversion and packing: `build.py` runs everything |
 | `.github/workflows/build-models.yml` | Builds and publishes the release |
 
@@ -27,6 +28,14 @@ built against. You don't need anything from here to use MihonLift: the app downl
 | `illustrationjanai_v3_denoise` | IllustrationJaNai V3 denoise, SPAN S 2x | the-database | **CC BY-NC 4.0** | ✓ | ✓ | ✓ (experimental) |
 | `illustrationjanai_v3_detail` | IllustrationJaNai V3 detail, SPAN S 2x | the-database | **CC BY-NC 4.0** | ✓ | ✓ | ✓ (experimental) |
 
+Every Snapdragon NPU model also comes in INT8 (W8A8), for Snapdragon NPUs without FP16 (e.g. the
+Snapdragon 7s Gen 2): the build quantizes each FP16 DLC with Qualcomm's `qairt-quantizer`
+(8-bit per-channel weights and activations, min-max calibration on tiles cut from `calibration/`,
+the settings of mihon_img_upscale's INT8 Real-ESRGAN, which is kept as it is). One model per
+architecture is then run in FP16 and INT8 on Qualcomm's HTP emulator and must stay above
+`int8.min_psnr` dB; the results are in each release's notes. Real-CUGAN SE is built into the app,
+so only its INT8 pack is published (`bundled` in the catalog) and the app ships those files.
+
 The NPU exports of Real-CUGAN Pro, Real-ESRGAN and SPAN NomosUni come from mihon_img_upscale and
 keep their models' licenses. MangaJaNai and IllustrationJaNai are converted here from
 [the-database/MangaJaNai](https://github.com/the-database/MangaJaNai) (releases 1.0.0 and 3.0.0) and
@@ -37,8 +46,10 @@ them.
 ## Release layout
 
 For each model, one zip per processor type, holding the files at the paths the app installs
-them to: `<id>-gpu.zip`, `<id>-qualcomm.zip`, `<id>-litert.zip` (only those that exist). A phone
-downloads the GPU zip and, if it has a supported NPU, its NPU zip. `catalog.json` lists every
+them to: `<id>-gpu.zip`, `<id>-qualcomm.zip` (FP16), `<id>-qualcomm-int8.zip`, `<id>-litert.zip`
+(only those that exist). A phone downloads the GPU zip and, if it has a supported NPU, its NPU
+zips: a Snapdragon gets both FP16 and INT8 and uses whichever its NPU runs. Zips are
+reproducible (fixed timestamps and order), so unchanged files give an unchanged zip. `catalog.json` lists every
 zip with its size, SHA-256 and the SHA-256 of each file inside. `source-*` are copies of the
 original MangaJaNai / IllustrationJaNai files the conversions were made from.
 

@@ -6,9 +6,15 @@
 2. Downloads each source archive (checked against its SHA-256) and converts the listed models
    to ncnn (GPU), Qualcomm DLC (Snapdragon NPU) and LiteRT .tflite (MediaTek / Tensor / Exynos
    NPU), checking each against the original.
-3. Packs every model into one zip per processor type: <id>-gpu.zip, <id>-qualcomm.zip,
-   <id>-litert.zip, holding the files at the paths the app installs them to.
-4. Writes catalog.json (what the app embeds) and copies the converted sources as backups.
+3. Quantizes every Qualcomm FP16 DLC to INT8 (W8A8, <stem>-w8a8.dlc) with calibration tiles cut
+   from calibration/, for Snapdragon NPUs without FP16 (e.g. Snapdragon 7s Gen 2), and checks one
+   model per architecture against its FP16 original on Qualcomm's HTP emulator.
+4. Packs every model into one zip per processor type: <id>-gpu.zip, <id>-qualcomm.zip (FP16),
+   <id>-qualcomm-int8.zip, <id>-litert.zip, holding the files at the paths the app installs them
+   to. Zips are reproducible: same files, same zip.
+5. Writes catalog.json (what the app embeds) and copies the converted sources as backups.
+   "bundled" models (Real-CUGAN SE, built into the app) only get their INT8 pack, listed under
+   "bundled" in the catalog: the app ships those files in its APK.
 
 Tools: PYTHON (torch, spandrel, pnnx, ncnn, onnx, onnxruntime), TF_PYTHON (onnx2tf, tensorflow,
 ai-edge-litert; defaults to PYTHON) and the Qualcomm converter through scripts/qairt.sh (QAIRT).
@@ -19,7 +25,65 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPTS = os.path.join(ROOT, 'scripts')
 PY = os.environ.get('PYTHON', sys.executable)
 TF_PY = os.environ.get('TF_PYTHON', PY)
-KINDS = ('gpu', 'qualcomm', 'litert')
+KINDS = ('gpu', 'qualcomm', 'qualcomm-int8', 'litert')
+INT8_SUFFIX = '-w8a8.dlc'
+QUANTIZER_ARGS = (
+    # The settings of the INT8 Real-ESRGAN from mihon_img_upscale (read from its DLC).
+    '--weights_bitwidth', '8', '--act_bitwidth', '8', '--bias_bitwidth', '32', '--use_per_channel_quantization',
+    '--act_quantizer_calibration', 'min-max', '--param_quantizer_calibration', 'min-max',
+    '--act_quantizer_schema', 'asymmetric', '--param_quantizer_schema', 'asymmetric', '--apply_algorithms', 'cle',
+)
+
+
+def kind_files(kind, model, staged):
+    """Staged files of one processor type. The Qualcomm patterns cover both FP16 and INT8 DLCs."""
+    pats = model.get('qualcomm' if kind == 'qualcomm-int8' else kind, [])
+    files = [p for p in staged if any(fnmatch.fnmatch(p, pat) for pat in pats)]
+    if kind == 'qualcomm':
+        files = [p for p in files if not p.endswith(INT8_SUFFIX)]
+    elif kind == 'qualcomm-int8':
+        files = [p for p in files if p.endswith(INT8_SUFFIX)]
+    return files
+
+
+def pack(stage, out, asset, files):
+    """A zip of [files] with fixed timestamps and order, so identical files give an identical zip."""
+    path = os.path.join(out, asset)
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
+        for f in sorted(files):
+            info = zipfile.ZipInfo(f, date_time=(1980, 1, 1, 0, 0, 0))
+            info.external_attr = 0o644 << 16
+            with open(os.path.join(stage, f), 'rb') as src:
+                z.writestr(info, src.read())
+    return {
+        'asset': asset,
+        'size': os.path.getsize(path),
+        'sha256': sha256(path),
+        'files': {f: sha256(os.path.join(stage, f)) for f in sorted(files)},
+        'unpacked': sum(os.path.getsize(os.path.join(stage, f)) for f in files),
+    }
+
+
+def quantize(spec, stage, cache, out, only):
+    """INT8 twin of every FP16 DLC that has none yet; then the emulator check."""
+    cal = spec['int8']
+    tiles = os.path.join(cache, 'calibration')
+    run(PY, os.path.join(SCRIPTS, 'calibration.py'), tiles, str(cal['tile']), str(cal['tiles_per_image']),
+        *[os.path.join(ROOT, p) for p in cal['calibration']])
+    qnn = os.path.join(stage, 'qnn-models')
+    for dlc in sorted(glob.glob(os.path.join(qnn, '*.dlc'))):
+        stem = os.path.basename(dlc)[:-len('.dlc')]
+        int8 = os.path.join(qnn, stem + INT8_SUFFIX)
+        if dlc.endswith(INT8_SUFFIX) or os.path.isfile(int8) or (only and stem not in only):
+            continue
+        run('bash', os.path.join(SCRIPTS, 'qairt.sh'), 'qairt-quantizer', '--input_dlc', dlc,
+            '--input_list', os.path.join(tiles, 'input-list.txt'), '--output_dlc', int8, *QUANTIZER_ARGS)
+    checks = [os.path.join(qnn, s + '.dlc') for s in cal['check'] if os.path.isfile(os.path.join(qnn, s + INT8_SUFFIX))]
+    if checks:
+        test = os.path.join(cache, 'int8-test')
+        run(PY, os.path.join(SCRIPTS, 'calibration.py'), test, str(cal['tile']), str(cal['test_tiles']),
+            *[os.path.join(ROOT, p) for p in cal['test']])
+        run(PY, os.path.join(SCRIPTS, 'check_int8.py'), test, str(cal['min_psnr']), os.path.join(out, 'int8-check.md'), *checks)
 
 
 def sha256(path):
@@ -119,29 +183,23 @@ def main():
         # Backup of the original model, in case its upstream release goes away.
         shutil.copy(src_file, os.path.join(args.out, 'source-' + entry['member']))
 
+    # INT8
+    quantize(spec, stage, args.cache, args.out, args.only)
+
     # Pack
     staged = sorted(os.path.relpath(p, stage).replace(os.sep, '/') for p in glob.glob(f'{stage}/**/*', recursive=True) if os.path.isfile(p))
-    catalog = {'release': spec['release'], 'models': {}}
-    for model_id, model in spec['models'].items():
-        entry = {'name': model['name'], 'license': model['license'], 'packs': {}}
-        for kind in KINDS:
-            files = [p for p in staged if any(fnmatch.fnmatch(p, pat) for pat in model.get(kind, []))]
-            if not files:
-                continue
-            asset = f'{model_id.replace("_", "-")}-{kind}.zip'
-            path = os.path.join(args.out, asset)
-            with zipfile.ZipFile(path, 'w', zipfile.ZIP_STORED) as z:
-                for f in files:
-                    z.write(os.path.join(stage, f), f)
-            entry['packs'][kind] = {
-                'asset': asset,
-                'size': os.path.getsize(path),
-                'sha256': sha256(path),
-                'files': {f: sha256(os.path.join(stage, f)) for f in files},
-                'unpacked': sum(os.path.getsize(os.path.join(stage, f)) for f in files),
-            }
-            print(f"{asset}: {len(files)} files, {os.path.getsize(path) / 1e6:.1f} MB", flush=True)
-        catalog['models'][model_id] = entry
+    catalog = {'release': spec['release'], 'models': {}, 'bundled': {}}
+    for section, kinds in (('models', KINDS), ('bundled', ('qualcomm-int8',))):
+        for model_id, model in spec.get(section, {}).items():
+            entry = {'name': model['name'], 'license': model['license'], 'packs': {}}
+            for kind in kinds:
+                files = kind_files(kind, model, staged)
+                if not files:
+                    continue
+                asset = f'{model_id.replace("_", "-")}-{kind}.zip'
+                entry['packs'][kind] = pack(stage, args.out, asset, files)
+                print(f"{asset}: {len(files)} files, {entry['packs'][kind]['size'] / 1e6:.1f} MB", flush=True)
+            catalog[section][model_id] = entry
     json.dump(catalog, open(os.path.join(args.out, 'catalog.json'), 'w'), indent=2)
     print('catalog:', os.path.join(args.out, 'catalog.json'))
 

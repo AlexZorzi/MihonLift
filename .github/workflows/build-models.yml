@@ -21,7 +21,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    # INT8 quantization adds about an hour (MangaJaNai: ~6 minutes per page height).
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v5
 
@@ -82,6 +83,10 @@ jobs:
             echo
             echo "The app downloads these itself (More › Models); there is nothing to install by hand."
             echo "Licenses and credits: see the models branch README. MangaJaNai and IllustrationJaNai: CC BY-NC 4.0, non-commercial use only."
+            echo
+            echo "### INT8 check"
+            echo
+            cat release/int8-check.md
           } > "$RUNNER_TEMP/notes.md"
           gh release create "$TAG" release/* --prerelease --target "$GITHUB_SHA" \
             --title "Models ($TAG)" --notes-file "$RUNNER_TEMP/notes.md"

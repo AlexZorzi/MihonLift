@@ -1,5 +1,5 @@
 {
-  "release": "models-v1",
+  "release": "models-v2",
   "sources": {
     "mangajanai_v1": {
       "url": "https://github.com/the-database/MangaJaNai/releases/download/1.0.0/MangaJaNai_V1_ModelsOnly.zip",
@@ -110,7 +110,7 @@
         "span-nomosuni/2x-NomosUni-SPAN-multijpg-ldl/*"
       ],
       "qualcomm": [
-        "qnn-models/span-nomosuni-x2.dlc"
+        "qnn-models/span-nomosuni-x2*.dlc"
       ],
       "litert": [
         "litert-models/span-nomosuni-x2.tflite"
@@ -146,7 +146,7 @@
         "illustrationjanai/2x-IllustrationJaNai-V3denoise-SPAN-S/*"
       ],
       "qualcomm": [
-        "qnn-models/illustrationjanai-v3denoise-span-x2.dlc"
+        "qnn-models/illustrationjanai-v3denoise-span-x2*.dlc"
       ],
       "litert": [
         "litert-models/illustrationjanai-v3denoise-span-x2.tflite"
@@ -160,11 +160,42 @@
         "illustrationjanai/2x-IllustrationJaNai-V3detail-SPAN-S/*"
       ],
       "qualcomm": [
-        "qnn-models/illustrationjanai-v3detail-span-x2.dlc"
+        "qnn-models/illustrationjanai-v3detail-span-x2*.dlc"
       ],
       "litert": [
         "litert-models/illustrationjanai-v3detail-span-x2.tflite"
       ]
     }
+  },
+  "bundled": {
+    "realcugan_se": {
+      "name": "Real-CUGAN SE",
+      "license": "MIT",
+      "by": "bilibili AI Lab; NPU exports from mihon_img_upscale; built into the app (only its INT8 pack is published)",
+      "qualcomm": [
+        "qnn-models/realcugan-se-x2-*.dlc"
+      ]
+    }
+  },
+  "int8": {
+    "tile": 256,
+    "tiles_per_image": 12,
+    "calibration": [
+      "calibration/manga-1.jpg",
+      "calibration/manga-2.webp",
+      "calibration/app-manga-screen.webp"
+    ],
+    "test": [
+      "calibration/test-app-compare.webp"
+    ],
+    "test_tiles": 2,
+    "min_psnr": 28,
+    "check": [
+      "realcugan-se-x2-conservative",
+      "realcugan-pro-x2-conservative",
+      "span-nomosuni-x2",
+      "illustrationjanai-v3denoise-span-x2",
+      "mangajanai-x2-1200p"
+    ]
   }
 }
