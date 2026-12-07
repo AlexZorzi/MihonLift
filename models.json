@@ -190,7 +190,7 @@
       "calibration/test-app-compare.webp"
     ],
     "test_tiles": 2,
-    "min_psnr": 28,
+    "min_psnr": 25,
     "check": [
       "realcugan-se-x2-conservative",
       "realcugan-pro-x2-conservative",

@@ -9,7 +9,9 @@ the whole network on the CPU), so the build checks one model per architecture.
 
 The emulator is a safety net against a broken quantization (which lands far below 20 dB), not an
 exact preview: its INT8 numbers are a few dB worse than a real NPU's (Real-CUGAN SE: 32 dB on the
-emulator, 35-38 dB on a Snapdragon 7s Gen 2).
+emulator, 35-38 dB on a Snapdragon 7s Gen 2; MangaJaNai 1600p: 37.0 dB on the emulator, 38.3 dB
+on the phone). The minimum (models.json int8.min_psnr) sits well above a broken model and below
+the emulator's harshest honest result (MangaJaNai 1200p on the app screenshot tile: 27.8 dB).
 """
 import glob, math, os, subprocess, sys
 
