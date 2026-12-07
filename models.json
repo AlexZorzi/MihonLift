@@ -1,5 +1,6 @@
 {
   "release": "models-v2",
+  "base_release": "models-v1",
   "sources": {
     "mangajanai_v1": {
       "url": "https://github.com/the-database/MangaJaNai/releases/download/1.0.0/MangaJaNai_V1_ModelsOnly.zip",

@@ -68,6 +68,7 @@ jobs:
       - name: Build
         if: steps.release.outputs.exists != 'true'
         env:
+          GH_TOKEN: ${{ github.token }} # downloads the base release (models.json "base_release")
           PYTHON: ${{ runner.temp }}/torch/bin/python
           TF_PYTHON: ${{ runner.temp }}/tflite/bin/python
         run: python3 scripts/build.py --out release --cache "$RUNNER_TEMP/cache"

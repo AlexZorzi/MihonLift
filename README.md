@@ -55,6 +55,11 @@ original MangaJaNai / IllustrationJaNai files the conversions were made from.
 
 ## Building
 
+`models.json`'s `base_release` (currently `models-v1`) is the published release a new one builds
+on: its files are reused as they are and only what is new is added (`models-v2`: the INT8
+Qualcomm models). Unchanged files mean the app downloads nothing again. To change a converted
+model, remove `base_release` so the build converts everything from the sources.
+
 Push to this branch, or run the workflow by hand. It publishes the release named in
 `models.json` once and never changes it afterwards (apps pin its checksums): to publish changes,
 set a new `"release"` (e.g. `models-v2`) and update the app's catalog to match.

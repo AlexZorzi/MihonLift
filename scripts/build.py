@@ -2,7 +2,10 @@
 
     python scripts/build.py [--out release] [--cache .cache] [--only ID ...]
 
-1. Copies files/ (models used as they are) into a staging tree.
+1. Copies files/ (models used as they are) into a staging tree. With "base_release" in
+   models.json, also unpacks that published release's zips (checked against its catalog.json)
+   and skips step 2: the converted models stay byte-identical, so the app downloads nothing again
+   for them. Drop "base_release" to convert from the sources again.
 2. Downloads each source archive (checked against its SHA-256) and converts the listed models
    to ncnn (GPU), Qualcomm DLC (Snapdragon NPU) and LiteRT .tflite (MediaTek / Tensor / Exynos
    NPU), checking each against the original.
@@ -134,6 +137,28 @@ def attribution(entry, source, src_file, gpu):
     return '\n'.join(lines) + '\n'
 
 
+def unpack_base(tag, cache, stage):
+    """Unpack every zip of the published release [tag] into [stage], each checked by SHA-256."""
+    repo = os.environ.get('GITHUB_REPOSITORY', 'AlexZorzi/MihonLift')
+    base = os.path.join(cache, 'base-' + tag)
+    os.makedirs(base, exist_ok=True)
+    run('gh', 'release', 'download', tag, '-R', repo, '-D', base, '--clobber', '-p', '*.zip', '-p', 'catalog.json')
+    old = json.load(open(os.path.join(base, 'catalog.json')))
+    for model in old['models'].values():
+        for p in model['packs'].values():
+            path = os.path.join(base, p['asset'])
+            if sha256(path) != p['sha256']:
+                sys.exit(f"{p['asset']}: not the file {tag}'s catalog lists")
+            with zipfile.ZipFile(path) as z:
+                if sorted(z.namelist()) != sorted(p['files']):
+                    sys.exit(f"{p['asset']}: unexpected contents")
+                z.extractall(stage)
+            for f, h in p['files'].items():
+                if sha256(os.path.join(stage, f)) != h:
+                    sys.exit(f'{f}: SHA-256 mismatch in {tag}')
+    print(f'{tag}: unpacked into the staging tree', flush=True)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default='release')
@@ -146,10 +171,14 @@ def main():
     shutil.copytree(os.path.join(ROOT, 'files'), stage)
     os.makedirs(args.out, exist_ok=True)
 
-    # Convert
+    base = spec.get('base_release')
+    if base:
+        unpack_base(base, args.cache, stage)
+
+    # Convert (not needed on top of a base release, which already holds the converted models)
     extracted = os.path.join(args.cache, 'sources')
     work = os.path.join(args.cache, 'work')
-    for entry in spec['convert']:
+    for entry in ([] if base else spec['convert']):
         stem = entry['stem']
         if args.only and stem not in args.only:
             continue
