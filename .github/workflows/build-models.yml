@@ -46,6 +46,8 @@ jobs:
       - name: Conversion tools
         if: steps.release.outputs.exists != 'true'
         run: |
+          # LLVM's C++ runtime: the QAIRT Python modules, qairt-quantizer and qnn-net-run link to it.
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libc++1-18 libc++abi1-18 libunwind-18
           python -m venv "$RUNNER_TEMP/torch" && "$RUNNER_TEMP/torch/bin/pip" install -q -r requirements-torch.txt
           python -m venv "$RUNNER_TEMP/tflite" && "$RUNNER_TEMP/tflite/bin/pip" install -q -r requirements-tflite.txt
 
