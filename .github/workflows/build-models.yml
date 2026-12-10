@@ -60,7 +60,8 @@ jobs:
           NPU_SDKS_PASSWORD: ${{ secrets.NPU_SDKS_PASSWORD }}
         run: |
           [ -n "$NPU_SDKS_PASSWORD" ] || { echo "::error::Set the NPU_SDKS_PASSWORD secret"; exit 1; }
-          curl -fsSL --retry 3 -H "PW: $NPU_SDKS_PASSWORD" -o "$RUNNER_TEMP/qairt.tar.gz.gpg" "$URL"
+          # HTTP/1.1, retried on any error and resumed where it broke off (a 450 MB download).
+          curl -fsSL --http1.1 --retry 8 --retry-all-errors --retry-delay 15 -C - -H "PW: $NPU_SDKS_PASSWORD" -o "$RUNNER_TEMP/qairt.tar.gz.gpg" "$URL"
           mkdir -p "$RUNNER_TEMP/qairt"
           gpg --batch --quiet --pinentry-mode loopback --passphrase "$NPU_SDKS_PASSWORD" -d "$RUNNER_TEMP/qairt.tar.gz.gpg" \
             | tar -xz -C "$RUNNER_TEMP/qairt"
